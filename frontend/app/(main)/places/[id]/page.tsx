@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 
 import { getPlaceDetail, PlaceDetail } from '@/lib/api/places';
+import { getVietnamDayOfWeek } from '@/lib/vietnam-time';
 import { formatCurrency, formatDuration, getDayOfWeekName } from '@/lib/mappers/place.mapper';
 
 // Components chuyên biệt cao cấp
@@ -464,9 +465,7 @@ export default function PlaceDetailPage() {
               {place.opening_hours && place.opening_hours.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm">
                   {place.opening_hours.map((h) => {
-                    const isToday =
-                      (new Date().getDay() === 0 ? 1 : new Date().getDay() + 1) ===
-                      h.day_of_week;
+                    const isToday = getVietnamDayOfWeek() === h.day_of_week;
 
                     return (
                       <div

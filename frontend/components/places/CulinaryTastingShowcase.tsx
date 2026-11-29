@@ -44,6 +44,7 @@ export interface CulinaryPlaceItem {
   priceNote: string;
   openNow: boolean;
   hours: string;
+  openingDays?: number[];
   img: string;
   tags: string[];
   description: string;

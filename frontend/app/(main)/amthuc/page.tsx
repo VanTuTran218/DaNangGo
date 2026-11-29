@@ -12,6 +12,7 @@ import React, {
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { getPlaces } from "@/lib/api/places";
+import { matchesOpeningDayFilter } from "@/lib/vietnam-time";
 import { formatPriceRange } from "@/lib/mappers/place.mapper";
 import HeartButton from "@/components/HeartButton";
 import {
@@ -347,7 +348,7 @@ const TIME_FILTERS = [
   "Trưa (11-14h)",
   "Tối (18-23h)",
 ];
-const DAY_FILTERS = ["Tất cả ngày", "Cuối tuần", "Ngày thường"];
+const DAY_FILTERS = ["Tất cả ngày", "Hôm nay", "Cuối tuần", "Ngày thường"];
 
 const SORT_OPTIONS = [
   { value: "recommended", label: "Đề xuất" },
@@ -831,6 +832,7 @@ function AmThucContent() {
             priceNote: "/món",
             openNow: item.is_open,
             hours: item.today_hours || "08:00–22:00",
+            openingDays: item.opening_days.length ? item.opening_days : undefined,
             img: item.cover_image || FALLBACK_FOOD_IMG,
             tags: [
               item.district_name || "Đà Nẵng",
@@ -930,6 +932,7 @@ function AmThucContent() {
       if (!matchesTimeWindow(p.hours, activeTime)) {
         return false;
       }
+      if (!matchesOpeningDayFilter(p.openingDays, activeDay)) return false;
       if (qTrim) {
         const haystack = removeVietnameseTones(
           `${p.name} ${p.location} ${p.category} ${p.description} ${p.tags.join(" ")}`
@@ -947,7 +950,7 @@ function AmThucContent() {
       result = [...result].sort((a, b) => a.name.localeCompare(b.name, "vi"));
 
     return result;
-  }, [foodPlaces, activeCategory, activeTime, onlyOpenNow, searchQuery, sortBy]);
+  }, [foodPlaces, activeCategory, activeTime, activeDay, onlyOpenNow, searchQuery, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PLACES_PER_PAGE));
   const paginated = filtered.slice(

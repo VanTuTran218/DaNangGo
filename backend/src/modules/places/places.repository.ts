@@ -45,6 +45,7 @@ export interface PlaceSearchItem {
   ticket_price?: number | null;
   is_open: boolean;
   today_hours: string | null;
+  opening_days: number[];
 
   // Thông tin chuyên biệt từng loại
   cuisine_id?: number | null;
@@ -347,6 +348,8 @@ export async function searchPlaces(
       CAST(a.ticket_price AS float) AS ticket_price,
       (SELECT TOP 1 CONVERT(varchar(5), open_time, 108) + ' - ' + CONVERT(varchar(5), close_time, 108) 
        FROM opening_hours WHERE place_id = p.place_id AND day_of_week = DATEPART(dw, GETDATE())) AS today_hours,
+      (SELECT STRING_AGG(CONVERT(varchar(1), days.day_of_week), ',')
+       FROM (SELECT DISTINCT day_of_week FROM opening_hours WHERE place_id = p.place_id) days) AS opening_days,
       (CASE WHEN EXISTS (
         SELECT 1 FROM opening_hours oh
         WHERE oh.place_id = p.place_id
@@ -397,6 +400,7 @@ export async function searchPlaces(
     price_max: row.price_max !== null ? Number(row.price_max) : null,
     ticket_price: row.ticket_price !== null ? Number(row.ticket_price) : null,
     today_hours: row.today_hours ?? null,
+    opening_days: row.opening_days ? String(row.opening_days).split(',').map(Number) : [],
     is_open: Boolean(row.is_open),
     cuisine_id: row.cuisine_id ?? null,
     cuisine_name: row.cuisine_name ?? null,

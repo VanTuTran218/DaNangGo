@@ -71,6 +71,7 @@ export interface PlaceSearchItem {
   ticket_price?: number | null;
   is_open: boolean;
   today_hours: string | null;
+  opening_days: number[];
 
   // Thông tin chuyên biệt từng loại
   cuisine_id?: number | null;

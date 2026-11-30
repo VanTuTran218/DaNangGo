@@ -75,6 +75,23 @@ async function readEnvelope<T>(response: Response): Promise<ApiEnvelope<T>> {
   }
 }
 
+async function safeFetch(input: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch (error) {
+    if (
+      (error instanceof DOMException || error instanceof Error) &&
+      error.name === "AbortError"
+    ) {
+      throw error;
+    }
+    throw new ApiError(
+      "Không thể kết nối máy chủ. Vui lòng thử lại.",
+      0,
+    );
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   init: RequestInit = {},
@@ -90,7 +107,7 @@ export async function apiRequest<T>(
       ...init.headers,
     },
   };
-  let response = await fetch(apiUrl(path), requestInit);
+  let response = await safeFetch(apiUrl(path), requestInit);
   let envelope = await readEnvelope<T>(response);
   const canRefresh =
     options.retryAfterRefresh !== false &&
@@ -99,17 +116,19 @@ export async function apiRequest<T>(
     path !== "/api/admin/auth/refresh";
 
   if (canRefresh && !requestInit.signal?.aborted) {
-    const isAdminRequest = path.startsWith("/api/admin/");
+    const isAdminRequest =
+      path.startsWith("/api/admin/") ||
+      (typeof window !== "undefined" && window.location.pathname.startsWith("/admin"));
     const refreshPath = isAdminRequest
       ? "/api/admin/auth/refresh"
       : "/api/auth/refresh";
-    const refreshResponse = await fetch(apiUrl(refreshPath), {
+    const refreshResponse = await safeFetch(apiUrl(refreshPath), {
       method: "POST",
       credentials: "include",
       signal: requestInit.signal,
     });
     if (refreshResponse.ok) {
-      response = await fetch(apiUrl(path), requestInit);
+      response = await safeFetch(apiUrl(path), requestInit);
       envelope = await readEnvelope<T>(response);
     }
   }

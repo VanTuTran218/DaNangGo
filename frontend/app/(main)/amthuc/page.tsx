@@ -26,6 +26,7 @@ import {
 import {
   ChevronRight,
   ChevronLeft,
+  ChevronDown,
   Star,
   MapPin,
   Clock,
@@ -1419,7 +1420,7 @@ function AmThucContent() {
           <div className="relative z-10 pt-4 border-t border-[#E6D9B7]/14 flex flex-wrap items-center gap-2.5 justify-between">
             <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
               {/* Khung giờ */}
-              <div className="flex items-center gap-1.5 rounded-full bg-[#051218]/44 border border-[#E6D9B7]/22 px-3 py-1.5">
+              <div className="relative group flex items-center gap-1.5 rounded-full bg-[#051218]/44 border border-[#E6D9B7]/22 hover:border-[#E6D9B7]/45 transition-colors pl-3 pr-7 py-1.5">
                 <Clock size={13} className="text-[#E6D9B7]/85 shrink-0" />
                 <select
                   aria-label="Lọc theo khung giờ"
@@ -1427,7 +1428,7 @@ function AmThucContent() {
                   onChange={(e) =>
                     applyFilter(() => setActiveTime(e.target.value))
                   }
-                  className="bg-transparent text-xs text-[#FFFDF5] focus:outline-none font-medium cursor-pointer"
+                  className="appearance-none bg-transparent text-xs text-[#FFFDF5] focus:outline-none font-medium cursor-pointer pr-1"
                 >
                   {TIME_FILTERS.map((t) => (
                     <option
@@ -1439,10 +1440,16 @@ function AmThucContent() {
                     </option>
                   ))}
                 </select>
+                <ChevronDown
+                  size={13}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#E6D9B7]/70 group-hover:text-[#FFFDF5] transition-colors"
+                />
               </div>
 
               {/* Ngày */}
-              <div className="flex items-center gap-1.5 rounded-full bg-[#051218]/44 border border-[#E6D9B7]/22 px-3 py-1.5">
+              <div className="relative group flex items-center gap-1.5 rounded-full bg-[#051218]/44 border border-[#E6D9B7]/22 hover:border-[#E6D9B7]/45 transition-colors pl-3 pr-7 py-1.5">
                 <Calendar size={13} className="text-[#C9B580] shrink-0" />
                 <select
                   aria-label="Lọc theo ngày"
@@ -1450,7 +1457,7 @@ function AmThucContent() {
                   onChange={(e) =>
                     applyFilter(() => setActiveDay(e.target.value))
                   }
-                  className="bg-transparent text-xs text-[#FFFDF5] focus:outline-none font-medium cursor-pointer"
+                  className="appearance-none bg-transparent text-xs text-[#FFFDF5] focus:outline-none font-medium cursor-pointer pr-1"
                 >
                   {DAY_FILTERS.map((d) => (
                     <option
@@ -1462,10 +1469,16 @@ function AmThucContent() {
                     </option>
                   ))}
                 </select>
+                <ChevronDown
+                  size={13}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#E6D9B7]/70 group-hover:text-[#FFFDF5] transition-colors"
+                />
               </div>
 
               {/* Sắp xếp */}
-              <div className="flex items-center gap-1.5 rounded-full bg-[#051218]/44 border border-[#E6D9B7]/22 px-3 py-1.5">
+              <div className="relative group flex items-center gap-1.5 rounded-full bg-[#051218]/44 border border-[#E6D9B7]/22 hover:border-[#E6D9B7]/45 transition-colors pl-3 pr-7 py-1.5">
                 <ArrowUpDown size={13} className="text-[#E87B39] shrink-0" />
                 <select
                   aria-label="Sắp xếp địa điểm ẩm thực"
@@ -1473,7 +1486,7 @@ function AmThucContent() {
                   onChange={(e) =>
                     applyFilter(() => setSortBy(e.target.value))
                   }
-                  className="bg-transparent text-xs text-[#FFFDF5] focus:outline-none font-medium cursor-pointer"
+                  className="appearance-none bg-transparent text-xs text-[#FFFDF5] focus:outline-none font-medium cursor-pointer pr-1"
                 >
                   {SORT_OPTIONS.map((o) => (
                     <option
@@ -1485,6 +1498,12 @@ function AmThucContent() {
                     </option>
                   ))}
                 </select>
+                <ChevronDown
+                  size={13}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#E6D9B7]/70 group-hover:text-[#FFFDF5] transition-colors"
+                />
               </div>
 
               {/* Chỉ đang mở cửa */}

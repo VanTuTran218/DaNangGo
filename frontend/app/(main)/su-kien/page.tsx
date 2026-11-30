@@ -22,6 +22,7 @@ import {
 import {
   ChevronRight,
   ChevronLeft,
+  ChevronDown,
   Search,
   Calendar,
   MapPin,
@@ -933,7 +934,7 @@ function EventsListContent() {
               </button>
 
               {/* Dropdown Thời gian đầy đủ */}
-              <div className="flex items-center gap-1.5 rounded-full bg-[#051218]/44 border border-[#E6D9B7]/22 px-3 py-1.5">
+              <div className="relative group flex items-center gap-1.5 rounded-full bg-[#051218]/44 border border-[#E6D9B7]/22 hover:border-[#E6D9B7]/45 transition-colors pl-3 pr-7 py-1.5">
                 <Calendar size={13} className="text-[#E6D9B7]/80 shrink-0" />
                 <select
                   aria-label="Thời gian sự kiện"
@@ -943,7 +944,7 @@ function EventsListContent() {
                       setDatePreset(e.target.value as EventDatePreset)
                     )
                   }
-                  className="bg-transparent text-xs text-[#FFFDF5] focus:outline-none font-medium cursor-pointer"
+                  className="appearance-none bg-transparent text-xs text-[#FFFDF5] focus:outline-none font-medium cursor-pointer pr-1"
                 >
                   {DATE_PRESETS.map((opt) => (
                     <option
@@ -955,6 +956,12 @@ function EventsListContent() {
                     </option>
                   ))}
                 </select>
+                <ChevronDown
+                  size={13}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#E6D9B7]/70 group-hover:text-[#FFFDF5] transition-colors"
+                />
               </div>
 
               {datePreset === "CUSTOM_DATE" && (
@@ -970,7 +977,7 @@ function EventsListContent() {
               )}
 
               {/* Khu vực Quận / Huyện */}
-              <div className="flex items-center gap-1.5 rounded-full bg-[#051218]/44 border border-[#E6D9B7]/22 px-3 py-1.5">
+              <div className="relative group flex items-center gap-1.5 rounded-full bg-[#051218]/44 border border-[#E6D9B7]/22 hover:border-[#E6D9B7]/45 transition-colors pl-3 pr-7 py-1.5">
                 <MapPin size={13} className="text-[#C9B580] shrink-0" />
                 <select
                   aria-label="Khu vực quận huyện"
@@ -978,7 +985,7 @@ function EventsListContent() {
                   onChange={(e) =>
                     applyFilter(() => setDistrict(e.target.value))
                   }
-                  className="bg-transparent text-xs text-[#FFFDF5] focus:outline-none font-medium cursor-pointer"
+                  className="appearance-none bg-transparent text-xs text-[#FFFDF5] focus:outline-none font-medium cursor-pointer pr-1"
                 >
                   <option value="ALL" className="bg-[#071821] text-[#FFFDF5]">
                     Tất cả khu vực
@@ -993,10 +1000,16 @@ function EventsListContent() {
                     </option>
                   ))}
                 </select>
+                <ChevronDown
+                  size={13}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#E6D9B7]/70 group-hover:text-[#FFFDF5] transition-colors"
+                />
               </div>
 
               {/* Giá vé */}
-              <div className="flex items-center gap-1.5 rounded-full bg-[#051218]/44 border border-[#E6D9B7]/22 px-3 py-1.5">
+              <div className="relative group flex items-center gap-1.5 rounded-full bg-[#051218]/44 border border-[#E6D9B7]/22 hover:border-[#E6D9B7]/45 transition-colors pl-3 pr-7 py-1.5">
                 <Ticket size={13} className="text-[#E87B39] shrink-0" />
                 <select
                   aria-label="Lọc theo giá vé"
@@ -1006,7 +1019,7 @@ function EventsListContent() {
                       setPriceFilter(e.target.value as EventPriceFilter)
                     )
                   }
-                  className="bg-transparent text-xs text-[#FFFDF5] focus:outline-none font-medium cursor-pointer"
+                  className="appearance-none bg-transparent text-xs text-[#FFFDF5] focus:outline-none font-medium cursor-pointer pr-1"
                 >
                   {PRICE_OPTIONS.map((opt) => (
                     <option
@@ -1018,10 +1031,16 @@ function EventsListContent() {
                     </option>
                   ))}
                 </select>
+                <ChevronDown
+                  size={13}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#E6D9B7]/70 group-hover:text-[#FFFDF5] transition-colors"
+                />
               </div>
 
               {/* Sắp xếp */}
-              <div className="flex items-center gap-1.5 rounded-full bg-[#051218]/44 border border-[#E6D9B7]/22 px-3 py-1.5">
+              <div className="relative group flex items-center gap-1.5 rounded-full bg-[#051218]/44 border border-[#E6D9B7]/22 hover:border-[#E6D9B7]/45 transition-colors pl-3 pr-7 py-1.5">
                 <ArrowUpDown size={13} className="text-[#E6D9B7] shrink-0" />
                 <select
                   aria-label="Sắp xếp sự kiện"
@@ -1029,7 +1048,7 @@ function EventsListContent() {
                   onChange={(e) =>
                     applyFilter(() => setSortBy(e.target.value as SortOption))
                   }
-                  className="bg-transparent text-xs text-[#FFFDF5] focus:outline-none font-medium cursor-pointer"
+                  className="appearance-none bg-transparent text-xs text-[#FFFDF5] focus:outline-none font-medium cursor-pointer pr-1"
                 >
                   {SORT_OPTIONS.map((o) => (
                     <option
@@ -1041,6 +1060,12 @@ function EventsListContent() {
                     </option>
                   ))}
                 </select>
+                <ChevronDown
+                  size={13}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#E6D9B7]/70 group-hover:text-[#FFFDF5] transition-colors"
+                />
               </div>
             </div>
 

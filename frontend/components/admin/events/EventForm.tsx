@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Controller, useForm, type FieldPath } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CalendarDays, Eye, Save, Send, Upload } from 'lucide-react';
+import { CalendarDays, Eye, ImagePlus, Save, Send, Trash2, Upload } from 'lucide-react';
 import type { Event, EventAction } from '@/types/event';
 import { canChangeStatus, EVENT_TYPES, STATUS_LABELS, TICKET_TYPES } from '@/types/event';
 import { draftSchema, eventSchema, formatEventDate, isHttpUrl, toEvent, toFormValues, type ChangeValues, type EventFormValues } from '@/lib/events/schema';
@@ -36,7 +36,24 @@ export default function EventForm({ initialData }: { initialData?: Event }) {
   const [action, setAction] = useState<EventAction | null>(null);
   const [modalDirty, setModalDirty] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [dragOverCover, setDragOverCover] = useState(false);
   const coverInputRef = useRef<HTMLInputElement>(null);
+
+  async function handleCoverFile(file?: File | null) {
+    if (!file || disabled || uploadingCover) return;
+    setUploadingCover(true);
+    try {
+      const url = await uploadMediaImage(file);
+      setValue('imageUrl', url, { shouldDirty: true, shouldValidate: true });
+      clearErrors('imageUrl');
+      setToast({ kind: 'success', message: 'Đã tải ảnh bìa từ máy lên thành công.' });
+    } catch (err) {
+      setToast({ kind: 'error', message: err instanceof Error ? err.message : 'Không thể tải ảnh bìa lên.' });
+    } finally {
+      setUploadingCover(false);
+      if (coverInputRef.current) coverInputRef.current.value = '';
+    }
+  }
   const status = saved?.status ?? 'DRAFT';
   const editing = !!saved?.id;
   const { register, control, watch, getValues, getFieldState, setValue, setError, clearErrors, reset, handleSubmit, formState } = useForm<EventFormValues>({
@@ -159,51 +176,107 @@ export default function EventForm({ initialData }: { initialData?: Event }) {
               {Object.entries(EVENT_TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
           </Field>
-          <Field id="imageUrl" label="Ảnh bìa sự kiện *" error={errorFor('imageUrl')} hint="Chọn ảnh từ máy tính (JPG, PNG, WEBP tối đa 5MB) hoặc dán đường dẫn URL trực tuyến.">
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <input
-                id="imageUrl"
-                type="url"
-                {...register('imageUrl')}
-                className={inputClass}
-                placeholder="https://… hoặc tải ảnh từ máy tính"
+          <Field id="imageUrl" label="Ảnh bìa sự kiện *" error={errorFor('imageUrl')} hint="Tải ảnh trực tiếp từ máy tính (hỗ trợ JPG, PNG, WEBP, tối đa 5MB).">
+            <input id="imageUrl" type="hidden" {...register('imageUrl')} />
+            <input
+              ref={coverInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={(e) => {
+                void handleCoverFile(e.target.files?.[0]);
+              }}
+            />
+
+            {!isHttpUrl(imageUrl) ? (
+              <div
+                role="button"
+                tabIndex={disabled || uploadingCover ? -1 : 0}
                 aria-invalid={!!errorFor('imageUrl')}
                 aria-describedby={errorFor('imageUrl') ? 'imageUrl-error imageUrl-hint' : 'imageUrl-hint'}
-              />
-              <input
-                ref={coverInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="hidden"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  setUploadingCover(true);
-                  try {
-                    const url = await uploadMediaImage(file);
-                    setValue('imageUrl', url, { shouldDirty: true, shouldValidate: true });
-                    clearErrors('imageUrl');
-                    setToast({ kind: 'success', message: 'Đã tải ảnh bìa lên thành công.' });
-                  } catch (err) {
-                    setToast({ kind: 'error', message: err instanceof Error ? err.message : 'Không thể tải ảnh bìa lên.' });
-                  } finally {
-                    setUploadingCover(false);
-                    if (coverInputRef.current) coverInputRef.current.value = '';
+                onClick={() => {
+                  if (!disabled && !uploadingCover) coverInputRef.current?.click();
+                }}
+                onKeyDown={(e) => {
+                  if ((e.key === 'Enter' || e.key === ' ') && !disabled && !uploadingCover) {
+                    e.preventDefault();
+                    coverInputRef.current?.click();
                   }
                 }}
-              />
-              <button
-                type="button"
-                disabled={disabled || uploadingCover}
-                onClick={() => coverInputRef.current?.click()}
-                className={`${buttonClass} shrink-0`}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (!disabled && !uploadingCover) setDragOverCover(true);
+                }}
+                onDragLeave={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setDragOverCover(false);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setDragOverCover(false);
+                  void handleCoverFile(e.dataTransfer.files?.[0]);
+                }}
+                className={`flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed p-6 text-center transition cursor-pointer ${
+                  errorFor('imageUrl')
+                    ? 'border-red-300 bg-red-50/40 hover:border-red-400'
+                    : dragOverCover
+                      ? 'border-[#0284C7] bg-sky-50/70'
+                      : 'border-slate-300 bg-slate-50/70 hover:border-[#0284C7] hover:bg-sky-50/30'
+                }`}
               >
-                {uploadingCover ? <Spinner /> : <Upload className="size-4" />}
-                <span>{uploadingCover ? 'Đang tải...' : 'Chọn ảnh từ máy'}</span>
-              </button>
-            </div>
+                <span className="flex size-12 items-center justify-center rounded-2xl bg-sky-100 text-[#0284C7]">
+                  {uploadingCover ? <Spinner /> : <ImagePlus className="size-6" />}
+                </span>
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-slate-800">
+                    {uploadingCover ? 'Đang tải ảnh từ máy tính…' : 'Bấm để chọn ảnh từ máy tính hoặc kéo thả ảnh vào đây'}
+                  </p>
+                  <p className="text-xs text-slate-500">Định dạng JPG, PNG hoặc WEBP · Dung lượng tối đa 5MB</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={disabled || uploadingCover}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    coverInputRef.current?.click();
+                  }}
+                  className={buttonClass}
+                >
+                  {uploadingCover ? <Spinner /> : <Upload className="size-4" />}
+                  <span>{uploadingCover ? 'Đang tải...' : 'Chọn ảnh từ máy'}</span>
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <EventImage url={imageUrl} />
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={disabled || uploadingCover}
+                    onClick={() => coverInputRef.current?.click()}
+                    className={buttonClass}
+                  >
+                    {uploadingCover ? <Spinner /> : <Upload className="size-4" />}
+                    <span>{uploadingCover ? 'Đang tải...' : 'Đổi ảnh khác từ máy'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={disabled || uploadingCover}
+                    onClick={() => {
+                      setValue('imageUrl', '', { shouldDirty: true, shouldValidate: true });
+                    }}
+                    className={`${buttonClass} border-red-200 text-red-600 hover:bg-red-50`}
+                  >
+                    <Trash2 className="size-4" />
+                    <span>Xóa ảnh</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </Field>
-          {isHttpUrl(imageUrl) && <EventImage url={imageUrl} />}
         </Section>
 
         <Section title="Thời gian & địa điểm" subtitle="Toàn bộ thời gian sử dụng giờ Đà Nẵng (UTC+7).">

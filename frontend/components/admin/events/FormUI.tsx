@@ -48,6 +48,6 @@ export function EventImage({ url }: { url: string }) {
   return <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
     {/* eslint-disable-next-line @next/next/no-img-element */}
     <img ref={ref} src={url} alt="Ảnh sự kiện" referrerPolicy="no-referrer" className="max-h-64 w-full object-cover" onLoad={() => { if (ref.current) ref.current.hidden = false; }} onError={() => { if (ref.current) ref.current.hidden = true; }} />
-    <p className="px-3 py-2 text-xs text-slate-500">Ảnh xem trước · Nếu ảnh không hiển thị, hãy kiểm tra URL và quyền truy cập ảnh.</p>
+    <p className="px-3 py-2 text-xs text-slate-500">Ảnh bìa sự kiện · Xem trước</p>
   </div>;
 }

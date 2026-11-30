@@ -14,6 +14,7 @@ import {
 import {
   ChevronRight,
   ChevronLeft,
+  ChevronDown,
   Sparkles,
   CheckCircle,
   MapPin,
@@ -356,8 +357,9 @@ export default function LuuTruPage() {
         setHasLoadedLive(true);
       })
       .catch((e: unknown) => {
+        if (!isMounted || controller.signal.aborted) return;
         if (e instanceof Error && e.name === "AbortError") return;
-        console.error(e);
+        console.warn("Không thể tải danh sách lưu trú:", e instanceof Error ? e.message : e);
       })
       .finally(() => {
         if (isMounted) {
@@ -802,27 +804,35 @@ export default function LuuTruPage() {
                 <MapPin size={12} className="text-[#C9B580]" />
                 Quận / Khu vực
               </label>
-              <select
-                aria-label="Lọc theo quận khu vực"
-                value={filterDistrictId}
-                onChange={(e) =>
-                  applyFilter(() => setFilterDistrictId(Number(e.target.value)))
-                }
-                className="w-full border border-[#E6D9B7]/24 hover:border-[#E6D9B7]/45 rounded-full px-3.5 py-2.5 text-xs sm:text-sm text-[#FFFDF5] focus:outline-none focus:border-[#E6D9B7]/75 transition-all bg-[#06151C]/42 backdrop-blur-md cursor-pointer"
-              >
-                <option value={0} className="bg-[#071821] text-[#FFFDF5]">
-                  Tất cả quận
-                </option>
-                {districts.map((d) => (
-                  <option
-                    key={d.id}
-                    value={d.id}
-                    className="bg-[#071821] text-[#FFFDF5]"
-                  >
-                    {d.name}
+              <div className="relative group">
+                <select
+                  aria-label="Lọc theo quận khu vực"
+                  value={filterDistrictId}
+                  onChange={(e) =>
+                    applyFilter(() => setFilterDistrictId(Number(e.target.value)))
+                  }
+                  className="w-full appearance-none border border-[#E6D9B7]/24 hover:border-[#E6D9B7]/45 rounded-full pl-4 pr-10 py-2.5 text-xs sm:text-sm text-[#FFFDF5] focus:outline-none focus:border-[#E6D9B7]/75 transition-all bg-[#06151C]/42 backdrop-blur-md cursor-pointer"
+                >
+                  <option value={0} className="bg-[#071821] text-[#FFFDF5]">
+                    Tất cả quận
                   </option>
-                ))}
-              </select>
+                  {districts.map((d) => (
+                    <option
+                      key={d.id}
+                      value={d.id}
+                      className="bg-[#071821] text-[#FFFDF5]"
+                    >
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  size={15}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[#E6D9B7]/70 group-hover:text-[#FFFDF5] transition-colors"
+                />
+              </div>
             </div>
 
             {/* Hạng đánh giá */}
@@ -831,30 +841,38 @@ export default function LuuTruPage() {
                 <Star size={12} className="text-[#E87B39]" />
                 Đánh giá tối thiểu
               </label>
-              <select
-                aria-label="Lọc theo đánh giá tối thiểu"
-                value={filterRating}
-                onChange={(e) =>
-                  applyFilter(() => setFilterRating(Number(e.target.value)))
-                }
-                className="w-full border border-[#E6D9B7]/24 hover:border-[#E6D9B7]/45 rounded-full px-3.5 py-2.5 text-xs sm:text-sm text-[#FFFDF5] focus:outline-none focus:border-[#E6D9B7]/75 transition-all bg-[#06151C]/42 backdrop-blur-md cursor-pointer"
-              >
-                <option value={0} className="bg-[#071821] text-[#FFFDF5]">
-                  Tất cả
-                </option>
-                <option value={3.5} className="bg-[#071821] text-[#FFFDF5]">
-                  3.5+ sao
-                </option>
-                <option value={4} className="bg-[#071821] text-[#FFFDF5]">
-                  4.0+ sao
-                </option>
-                <option value={4.5} className="bg-[#071821] text-[#FFFDF5]">
-                  4.5+ sao
-                </option>
-                <option value={4.8} className="bg-[#071821] text-[#FFFDF5]">
-                  4.8+ sao
-                </option>
-              </select>
+              <div className="relative group">
+                <select
+                  aria-label="Lọc theo đánh giá tối thiểu"
+                  value={filterRating}
+                  onChange={(e) =>
+                    applyFilter(() => setFilterRating(Number(e.target.value)))
+                  }
+                  className="w-full appearance-none border border-[#E6D9B7]/24 hover:border-[#E6D9B7]/45 rounded-full pl-4 pr-10 py-2.5 text-xs sm:text-sm text-[#FFFDF5] focus:outline-none focus:border-[#E6D9B7]/75 transition-all bg-[#06151C]/42 backdrop-blur-md cursor-pointer"
+                >
+                  <option value={0} className="bg-[#071821] text-[#FFFDF5]">
+                    Tất cả
+                  </option>
+                  <option value={3.5} className="bg-[#071821] text-[#FFFDF5]">
+                    3.5+ sao
+                  </option>
+                  <option value={4} className="bg-[#071821] text-[#FFFDF5]">
+                    4.0+ sao
+                  </option>
+                  <option value={4.5} className="bg-[#071821] text-[#FFFDF5]">
+                    4.5+ sao
+                  </option>
+                  <option value={4.8} className="bg-[#071821] text-[#FFFDF5]">
+                    4.8+ sao
+                  </option>
+                </select>
+                <ChevronDown
+                  size={15}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[#E6D9B7]/70 group-hover:text-[#FFFDF5] transition-colors"
+                />
+              </div>
             </div>
 
             {/* Sức chứa phòng */}
@@ -863,30 +881,38 @@ export default function LuuTruPage() {
                 <Users size={12} className="text-[#7FD1C8]" />
                 Sức chứa phòng
               </label>
-              <select
-                aria-label="Lọc theo sức chứa phòng"
-                value={filterCapacity}
-                onChange={(e) =>
-                  applyFilter(() => setFilterCapacity(Number(e.target.value)))
-                }
-                className="w-full border border-[#E6D9B7]/24 hover:border-[#E6D9B7]/45 rounded-full px-3.5 py-2.5 text-xs sm:text-sm text-[#FFFDF5] focus:outline-none focus:border-[#E6D9B7]/75 transition-all bg-[#06151C]/42 backdrop-blur-md cursor-pointer"
-              >
-                <option value={0} className="bg-[#071821] text-[#FFFDF5]">
-                  Tất cả sức chứa
-                </option>
-                <option value={1} className="bg-[#071821] text-[#FFFDF5]">
-                  Từ 1 khách/phòng
-                </option>
-                <option value={2} className="bg-[#071821] text-[#FFFDF5]">
-                  Từ 2 khách/phòng
-                </option>
-                <option value={4} className="bg-[#071821] text-[#FFFDF5]">
-                  Từ 4 khách (Gia đình)
-                </option>
-                <option value={6} className="bg-[#071821] text-[#FFFDF5]">
-                  Từ 6 khách (Nhóm)
-                </option>
-              </select>
+              <div className="relative group">
+                <select
+                  aria-label="Lọc theo sức chứa phòng"
+                  value={filterCapacity}
+                  onChange={(e) =>
+                    applyFilter(() => setFilterCapacity(Number(e.target.value)))
+                  }
+                  className="w-full appearance-none border border-[#E6D9B7]/24 hover:border-[#E6D9B7]/45 rounded-full pl-4 pr-10 py-2.5 text-xs sm:text-sm text-[#FFFDF5] focus:outline-none focus:border-[#E6D9B7]/75 transition-all bg-[#06151C]/42 backdrop-blur-md cursor-pointer"
+                >
+                  <option value={0} className="bg-[#071821] text-[#FFFDF5]">
+                    Tất cả sức chứa
+                  </option>
+                  <option value={1} className="bg-[#071821] text-[#FFFDF5]">
+                    Từ 1 khách/phòng
+                  </option>
+                  <option value={2} className="bg-[#071821] text-[#FFFDF5]">
+                    Từ 2 khách/phòng
+                  </option>
+                  <option value={4} className="bg-[#071821] text-[#FFFDF5]">
+                    Từ 4 khách (Gia đình)
+                  </option>
+                  <option value={6} className="bg-[#071821] text-[#FFFDF5]">
+                    Từ 6 khách (Nhóm)
+                  </option>
+                </select>
+                <ChevronDown
+                  size={15}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[#E6D9B7]/70 group-hover:text-[#FFFDF5] transition-colors"
+                />
+              </div>
             </div>
 
             {/* Sắp xếp */}
@@ -895,36 +921,44 @@ export default function LuuTruPage() {
                 <ArrowUpDown size={12} className="text-[#E6D9B7]" />
                 Sắp xếp
               </label>
-              <select
-                aria-label="Sắp xếp kết quả lưu trú"
-                value={sortBy}
-                onChange={(e) =>
-                  applyFilter(() => setSortBy(e.target.value as typeof sortBy))
-                }
-                className="w-full border border-[#E6D9B7]/24 hover:border-[#E6D9B7]/45 rounded-full px-3.5 py-2.5 text-xs sm:text-sm text-[#FFFDF5] focus:outline-none focus:border-[#E6D9B7]/75 transition-all bg-[#06151C]/42 backdrop-blur-md cursor-pointer"
-              >
-                <option
-                  value="recommended"
-                  className="bg-[#071821] text-[#FFFDF5]"
+              <div className="relative group">
+                <select
+                  aria-label="Sắp xếp kết quả lưu trú"
+                  value={sortBy}
+                  onChange={(e) =>
+                    applyFilter(() => setSortBy(e.target.value as typeof sortBy))
+                  }
+                  className="w-full appearance-none border border-[#E6D9B7]/24 hover:border-[#E6D9B7]/45 rounded-full pl-4 pr-10 py-2.5 text-xs sm:text-sm text-[#FFFDF5] focus:outline-none focus:border-[#E6D9B7]/75 transition-all bg-[#06151C]/42 backdrop-blur-md cursor-pointer"
                 >
-                  Mới nhất / Đề xuất
-                </option>
-                <option
-                  value="price_asc"
-                  className="bg-[#071821] text-[#FFFDF5]"
-                >
-                  Giá thấp đến cao
-                </option>
-                <option
-                  value="price_desc"
-                  className="bg-[#071821] text-[#FFFDF5]"
-                >
-                  Giá cao đến thấp
-                </option>
-                <option value="rating" className="bg-[#071821] text-[#FFFDF5]">
-                  Đánh giá cao nhất
-                </option>
-              </select>
+                  <option
+                    value="recommended"
+                    className="bg-[#071821] text-[#FFFDF5]"
+                  >
+                    Mới nhất / Đề xuất
+                  </option>
+                  <option
+                    value="price_asc"
+                    className="bg-[#071821] text-[#FFFDF5]"
+                  >
+                    Giá thấp đến cao
+                  </option>
+                  <option
+                    value="price_desc"
+                    className="bg-[#071821] text-[#FFFDF5]"
+                  >
+                    Giá cao đến thấp
+                  </option>
+                  <option value="rating" className="bg-[#071821] text-[#FFFDF5]">
+                    Đánh giá cao nhất
+                  </option>
+                </select>
+                <ChevronDown
+                  size={15}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[#E6D9B7]/70 group-hover:text-[#FFFDF5] transition-colors"
+                />
+              </div>
             </div>
 
             {/* Price range slider (single clean label, dark Champagne styling) */}

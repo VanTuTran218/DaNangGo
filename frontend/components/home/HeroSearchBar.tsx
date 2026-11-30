@@ -2,7 +2,7 @@
 
 import { useState, useRef, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { MapPin, Wallet, Search, ChevronDown, X } from "lucide-react";
+import { MapPin, Wallet, Search, X } from "lucide-react";
 import BudgetRecommendation from "@/components/home/BudgetRecommendation";
 
 export default function HeroSearchBar() {
@@ -93,26 +93,19 @@ export default function HeroSearchBar() {
                   ? `${new Intl.NumberFormat("vi-VN").format(appliedBudget)} đ`
                   : "Mọi mức giá"}
               </span>
-              <div className="flex items-center gap-1 shrink-0">
-                {appliedBudget && (
-                  <button
-                    type="button"
-                    aria-label="Xóa mức ngân sách"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setAppliedBudget(null);
-                    }}
-                    className="w-5 h-5 rounded-full bg-[#0C2532] border border-[#E6D9B7]/25 flex items-center justify-center text-[#CBD9DA] hover:text-[#FFFDF5] hover:border-[#E6D9B7]/60 transition-colors cursor-pointer"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-[#E6D9B7]/70 transition-transform duration-200 group-hover:text-[#FFFDF5] ${
-                    isModalOpen ? "rotate-180 text-[#E6D9B7]" : ""
-                  }`}
-                />
-              </div>
+              {appliedBudget && (
+                <button
+                  type="button"
+                  aria-label="Xóa mức ngân sách"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setAppliedBudget(null);
+                  }}
+                  className="w-5 h-5 shrink-0 rounded-full bg-[#0C2532] border border-[#E6D9B7]/25 flex items-center justify-center text-[#CBD9DA] hover:text-[#FFFDF5] hover:border-[#E6D9B7]/60 transition-colors cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
             </div>
           </div>
         </div>

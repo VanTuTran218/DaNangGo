@@ -492,10 +492,18 @@ export default function MysteryConstellationAtlas({
 
                   <div className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-[#06151C]/80 backdrop-blur-xs border border-[#E6D9B7]/30 px-3 py-1 text-xs font-semibold text-[#FFFDF5]">
                     <Star size={12} className="fill-[#E87B39] text-[#E87B39]" />
-                    <span>{Number(current.place.avg_rating).toFixed(1)}</span>
-                    <span className="text-[#CBD9DA]/70 font-normal">
-                      ({current.place.review_count})
-                    </span>
+                    {current.place.review_count > 0 ? (
+                      <>
+                        <span>{Number(current.place.avg_rating).toFixed(1)}</span>
+                        <span className="text-[#CBD9DA]/70 font-normal">
+                          ({current.place.review_count})
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-[#CBD9DA]/70 font-normal">
+                        Chưa có đánh giá
+                      </span>
+                    )}
                   </div>
                 </div>
 

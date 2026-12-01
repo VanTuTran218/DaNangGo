@@ -393,7 +393,11 @@ function AdminPlacesContent() {
                 </p>
                 <p className="flex items-center gap-1.5">
                   <span className="font-semibold text-gray-500 w-24">Đánh giá:</span>
-                  <span>⭐ {selectedPlace.rating} ({selectedPlace.reviewCount} lượt đánh giá)</span>
+                  <span>
+                    {selectedPlace.reviewCount > 0
+                      ? `⭐ ${selectedPlace.rating.toFixed(1)} (${selectedPlace.reviewCount} lượt đánh giá)`
+                      : 'Chưa có đánh giá'}
+                  </span>
                 </p>
               </div>
             </div>

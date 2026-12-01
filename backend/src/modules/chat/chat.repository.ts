@@ -137,7 +137,7 @@ export async function findPlacesByKeywords(
         p.place_type,
         p.address,
         d.name AS district_name,
-        CAST(ISNULL(p.avg_rating, 5.0) AS FLOAT) AS avg_rating,
+        CAST(ISNULL(p.avg_rating, 0) AS FLOAT) AS avg_rating,
         ISNULL(p.review_count, 0) AS review_count,
         (
           SELECT TOP 1 pi.image_url 

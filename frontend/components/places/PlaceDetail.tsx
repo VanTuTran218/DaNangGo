@@ -148,10 +148,18 @@ export default function PlaceDetail({ id }: { id: string }) {
           {/* Thông tin nhanh: Đánh giá, Giờ checkin/out, Đặt chỗ */}
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 pb-6">
             <div className="inline-flex items-center gap-2 rounded-full bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-700">
-              ★ {Number(place.avg_rating).toFixed(1)}{" "}
-              <span className="font-normal text-gray-600">
-                ({place.review_count} đánh giá)
-              </span>
+              {place.review_count > 0 ? (
+                <>
+                  ★ {Number(place.avg_rating).toFixed(1)}{" "}
+                  <span className="font-normal text-gray-600">
+                    ({place.review_count} đánh giá)
+                  </span>
+                </>
+              ) : (
+                <span className="font-normal text-gray-600">
+                  ★ Chưa có đánh giá
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-3">

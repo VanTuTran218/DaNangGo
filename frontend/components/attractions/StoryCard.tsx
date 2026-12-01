@@ -17,6 +17,7 @@ export interface AttractionData {
   category: string;
   location: string;
   rating: number;
+  reviews?: number;
   visitors: number;
   img: string;
   shortDesc: string;
@@ -191,7 +192,18 @@ export default function StoryCard({ data, index }: Props) {
               </span>
               <span className="inline-flex items-center gap-1 shrink-0 text-[#FFFDF5] font-semibold">
                 <Star size={11.5} className="fill-[#E87B39] text-[#E87B39]" />
-                {data.rating}
+                {(data.reviews ?? 0) > 0 ? (
+                  <>
+                    <span>{data.rating.toFixed(1)}</span>
+                    <span className="font-normal text-[#CBD9DA]/75">
+                      ({data.reviews!.toLocaleString("vi-VN")})
+                    </span>
+                  </>
+                ) : (
+                  <span className="font-normal text-[#CBD9DA]/75">
+                    Chưa có đánh giá
+                  </span>
+                )}
               </span>
             </div>
 

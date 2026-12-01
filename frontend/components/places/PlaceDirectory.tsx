@@ -509,13 +509,21 @@ function PlaceCard({
                   aria-hidden="true"
                   className="fill-[#E87B39] text-[#E87B39] shrink-0"
                 />
-                <span className="font-semibold text-[#FFFDF5] text-[13px]">
-                  {Number(place.avg_rating).toFixed(1)}
-                </span>
-                <span className="text-[#CBD9DA]/55 text-xs">·</span>
-                <span className="text-[#CBD9DA]/80 text-xs">
-                  {place.review_count} đánh giá
-                </span>
+                {place.review_count > 0 ? (
+                  <>
+                    <span className="font-semibold text-[#FFFDF5] text-[13px]">
+                      {Number(place.avg_rating).toFixed(1)}
+                    </span>
+                    <span className="text-[#CBD9DA]/55 text-xs">·</span>
+                    <span className="text-[#CBD9DA]/80 text-xs">
+                      {place.review_count} đánh giá
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-[#CBD9DA]/80 text-xs">
+                    Chưa có đánh giá
+                  </span>
+                )}
               </div>
 
               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#F2DFB4] group-hover:text-[#FFFDF5] transition-colors shrink-0">

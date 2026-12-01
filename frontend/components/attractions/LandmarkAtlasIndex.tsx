@@ -107,7 +107,9 @@ export default function LandmarkAtlasIndex({ items }: LandmarkAtlasIndexProps) {
                   </span>
                 </div>
                 <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#F6B27B] shrink-0">
-                  ★ {hovered.rating}
+                  {(hovered.reviews ?? 0) > 0
+                    ? `★ ${hovered.rating.toFixed(1)}`
+                    : "Chưa có đánh giá"}
                 </span>
               </div>
             </>
@@ -177,7 +179,18 @@ export default function LandmarkAtlasIndex({ items }: LandmarkAtlasIndexProps) {
                         size={12.5}
                         className="fill-[#E87B39] text-[#E87B39]"
                       />
-                      <span>{item.rating}</span>
+                      {(item.reviews ?? 0) > 0 ? (
+                        <>
+                          <span>{item.rating.toFixed(1)}</span>
+                          <span className="font-normal text-[#CBD9DA]/65">
+                            ({item.reviews!.toLocaleString("vi-VN")})
+                          </span>
+                        </>
+                      ) : (
+                        <span className="font-normal text-[#CBD9DA]/65">
+                          Chưa có đánh giá
+                        </span>
+                      )}
                     </span>
 
                     <div className="flex items-center gap-1.5 shrink-0">

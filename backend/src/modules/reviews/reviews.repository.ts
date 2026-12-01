@@ -75,11 +75,106 @@ export async function findPlaceSummary(
 ): Promise<PlaceReviewSummary | null> {
   const result = await getPool().request().input("place_id", sql.Int, placeId)
     .query(`
-      SELECT place_id, avg_rating, review_count
-      FROM places
-      WHERE place_id = @place_id
+      SELECT
+        p.place_id,
+        COALESCE(s.avg_rating, 0) AS avg_rating,
+        COALESCE(s.review_count, 0) AS review_count
+      FROM places p
+      OUTER APPLY (
+        SELECT
+          CAST(ROUND(AVG(CAST(r.rating AS decimal(4, 2))), 1) AS decimal(2, 1)) AS avg_rating,
+          COUNT(*) AS review_count
+        FROM reviews r
+        WHERE r.place_id = p.place_id AND r.status = 'APPROVED'
+      ) s
+      WHERE p.place_id = @place_id
     `);
   return (result.recordset[0] as PlaceReviewSummary | undefined) ?? null;
+}
+
+/**
+ * Đảm bảo các bảng/ràng buộc phục vụ module đánh giá đã tồn tại (migration 007, 008, 011).
+ * Tránh lỗi 500 trên các máy chưa chạy thủ công file SQL migration `review_cooldowns`.
+ */
+export async function ensureReviewsSchema(): Promise<void> {
+  await getPool().request().query(`
+    IF EXISTS (
+      SELECT 1
+      FROM sys.key_constraints
+      WHERE name = 'uq_review_user_place'
+        AND parent_object_id = OBJECT_ID('dbo.reviews')
+    )
+    BEGIN
+      ALTER TABLE dbo.reviews DROP CONSTRAINT uq_review_user_place;
+    END;
+
+    IF OBJECT_ID(N'dbo.review_images', N'U') IS NULL
+    BEGIN
+      CREATE TABLE dbo.review_images (
+        image_id INT IDENTITY(1,1) NOT NULL CONSTRAINT pk_review_images PRIMARY KEY,
+        review_id INT NOT NULL,
+        image_order TINYINT NOT NULL,
+        mime_type VARCHAR(20) NOT NULL,
+        image_data VARBINARY(MAX) NOT NULL,
+        CONSTRAINT uq_review_images_order UNIQUE (review_id, image_order),
+        CONSTRAINT ck_review_images_order CHECK (image_order BETWEEN 0 AND 4),
+        CONSTRAINT ck_review_images_mime CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/webp')),
+        CONSTRAINT fk_review_images_review FOREIGN KEY (review_id)
+          REFERENCES dbo.reviews(review_id) ON DELETE CASCADE
+      );
+    END;
+
+    IF OBJECT_ID(N'dbo.review_cooldowns', N'U') IS NULL
+    BEGIN
+      CREATE TABLE dbo.review_cooldowns (
+        user_id INT NOT NULL,
+        place_id INT NOT NULL,
+        last_reviewed_at DATETIME2(7) NOT NULL,
+        CONSTRAINT pk_review_cooldowns PRIMARY KEY (user_id, place_id),
+        CONSTRAINT fk_review_cooldowns_user FOREIGN KEY (user_id)
+          REFERENCES dbo.users(user_id) ON DELETE CASCADE,
+        CONSTRAINT fk_review_cooldowns_place FOREIGN KEY (place_id)
+          REFERENCES dbo.places(place_id) ON DELETE CASCADE
+      );
+
+      MERGE dbo.review_cooldowns AS target
+      USING (
+        SELECT user_id, place_id, MAX(created_at) AS last_reviewed_at
+        FROM dbo.reviews
+        GROUP BY user_id, place_id
+      ) AS source
+      ON target.user_id = source.user_id AND target.place_id = source.place_id
+      WHEN MATCHED AND target.last_reviewed_at < source.last_reviewed_at
+        THEN UPDATE SET last_reviewed_at = source.last_reviewed_at
+      WHEN NOT MATCHED THEN
+        INSERT (user_id, place_id, last_reviewed_at)
+        VALUES (source.user_id, source.place_id, source.last_reviewed_at);
+    END;
+  `);
+}
+
+/**
+ * Đồng bộ avg_rating và review_count cho toàn bộ bảng places từ dữ liệu reviews APPROVED thực tế.
+ * Chỉ cập nhật các bản ghi bị lệch để đảm bảo không còn điểm/số lượng đánh giá ảo.
+ */
+export async function syncAllPlaceReviewSummaries(): Promise<number> {
+  const result = await getPool().request().query(`
+    UPDATE p
+    SET p.avg_rating = COALESCE(s.avg_rating, 0),
+        p.review_count = COALESCE(s.review_count, 0),
+        p.updated_at = SYSDATETIME()
+    FROM dbo.places p
+    OUTER APPLY (
+      SELECT
+        CAST(ROUND(AVG(CAST(r.rating AS decimal(4, 2))), 1) AS decimal(2, 1)) AS avg_rating,
+        COUNT(*) AS review_count
+      FROM dbo.reviews r
+      WHERE r.place_id = p.place_id AND r.status = 'APPROVED'
+    ) s
+    WHERE ISNULL(p.avg_rating, 0) <> COALESCE(s.avg_rating, 0)
+       OR ISNULL(p.review_count, 0) <> COALESCE(s.review_count, 0)
+  `);
+  return result.rowsAffected[0] ?? 0;
 }
 
 export async function findApprovedReviews(
@@ -493,7 +588,7 @@ export async function recalculatePlaceReviewSummary(
   await transaction.request().input("place_id", sql.Int, placeId).query(`
       UPDATE places
       SET avg_rating = COALESCE((
-            SELECT CAST(AVG(CAST(rating AS decimal(4, 2))) AS decimal(2, 1))
+            SELECT CAST(ROUND(AVG(CAST(rating AS decimal(4, 2))), 1) AS decimal(2, 1))
             FROM reviews WHERE place_id = @place_id AND status = 'APPROVED'
           ), 0),
           review_count = (

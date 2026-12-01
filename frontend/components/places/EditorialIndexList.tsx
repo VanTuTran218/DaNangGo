@@ -135,7 +135,9 @@ export default function EditorialIndexList({
                 <span className="font-semibold truncate">{hoveredPlace.name}</span>
                 <span className="inline-flex items-center gap-1 text-[#E6D9B7] shrink-0">
                   <Star size={11} className="fill-[#E87B39] text-[#E87B39]" />
-                  {Number(hoveredPlace.avg_rating).toFixed(1)}
+                  {hoveredPlace.review_count > 0
+                    ? Number(hoveredPlace.avg_rating).toFixed(1)
+                    : "Chưa có"}
                 </span>
               </div>
             </motion.div>
@@ -211,10 +213,18 @@ export default function EditorialIndexList({
                 <div className="hidden md:flex col-span-2 items-center justify-end gap-3">
                   <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#FFFDF5]">
                     <Star size={12} className="fill-[#E87B39] text-[#E87B39]" />
-                    <span>{Number(place.avg_rating).toFixed(1)}</span>
-                    <span className="text-[#CBD9DA]/60 font-normal">
-                      ({place.review_count})
-                    </span>
+                    {place.review_count > 0 ? (
+                      <>
+                        <span>{Number(place.avg_rating).toFixed(1)}</span>
+                        <span className="text-[#CBD9DA]/60 font-normal">
+                          ({place.review_count})
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-[#CBD9DA]/60 font-normal">
+                        Chưa có đánh giá
+                      </span>
+                    )}
                   </span>
                   <ArrowRight
                     size={15}

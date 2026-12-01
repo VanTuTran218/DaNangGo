@@ -143,7 +143,18 @@ export default function LandmarkExpeditionShowcase({
             <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#E2ECEC]">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#06151C]/80 backdrop-blur-md border border-[#E6D9B7]/28 px-3 py-1.5">
                 <Star size={12.5} className="fill-[#E87B39] text-[#E87B39]" />
-                <strong className="text-[#FFFDF5]">{current.rating}</strong>
+                {(current.reviews ?? 0) > 0 ? (
+                  <>
+                    <strong className="text-[#FFFDF5]">
+                      {current.rating.toFixed(1)}
+                    </strong>
+                    <span className="text-[#CBD9DA]/75">
+                      ({current.reviews!.toLocaleString("vi-VN")} đánh giá)
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-[#CBD9DA]/75">Chưa có đánh giá</span>
+                )}
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#06151C]/80 backdrop-blur-md border border-[#E6D9B7]/25 px-3 py-1.5">
                 <Users size={12.5} className="text-[#7FD1C8]" />
@@ -242,7 +253,9 @@ export default function LandmarkExpeditionShowcase({
                     ĐÁNH GIÁ DU KHÁCH
                   </span>
                   <span className="inline-flex items-center gap-1 text-sm font-bold text-[#F6B27B]">
-                    ★ {current.rating} / 5.0
+                    {(current.reviews ?? 0) > 0
+                      ? `★ ${current.rating.toFixed(1)} / 5.0`
+                      : "Chưa có đánh giá"}
                   </span>
                 </div>
               </div>

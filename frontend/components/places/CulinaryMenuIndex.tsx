@@ -115,7 +115,9 @@ export default function CulinaryMenuIndex({
                   </span>
                 </div>
                 <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#F6B27B] shrink-0">
-                  ★ {hovered.rating}
+                  {hovered.reviews > 0
+                    ? `★ ${hovered.rating.toFixed(1)}`
+                    : "Chưa có đánh giá"}
                 </span>
               </div>
             </>
@@ -189,12 +191,20 @@ export default function CulinaryMenuIndex({
                       size={12.5}
                       className="fill-[#E87B39] text-[#E87B39] shrink-0"
                     />
-                    <span className="font-semibold text-[#FFFDF5]">
-                      {place.rating}
-                    </span>
-                    <span className="text-[#CBD9DA]/65">
-                      ({place.reviews.toLocaleString("vi-VN")})
-                    </span>
+                    {place.reviews > 0 ? (
+                      <>
+                        <span className="font-semibold text-[#FFFDF5]">
+                          {place.rating.toFixed(1)}
+                        </span>
+                        <span className="text-[#CBD9DA]/65">
+                          ({place.reviews.toLocaleString("vi-VN")})
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-[#CBD9DA]/65">
+                        Chưa có đánh giá
+                      </span>
+                    )}
                   </div>
 
                   <div className="md:col-span-3 flex items-center justify-between md:justify-end gap-2.5">

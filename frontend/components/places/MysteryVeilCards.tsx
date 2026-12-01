@@ -192,7 +192,11 @@ function VeilCard({
             </span>
             <span className="inline-flex items-center gap-1 shrink-0 text-[#FFFDF5] font-semibold">
               <Star size={12} className="fill-[#E87B39] text-[#E87B39]" />
-              <span>{Number(place.avg_rating).toFixed(1)}</span>
+              <span>
+                {place.review_count > 0
+                  ? Number(place.avg_rating).toFixed(1)
+                  : "Chưa có"}
+              </span>
               <ArrowRight
                 size={13}
                 className="ml-1 text-[#E6D9B7] transition-transform duration-300 group-hover:translate-x-1"

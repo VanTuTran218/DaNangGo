@@ -180,8 +180,14 @@ function RecommendationCard({ item, index }: { item: RecommendationItem; index: 
           <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-[#CBD9DA]">
             <span className="inline-flex items-center gap-1 font-semibold text-[#FFFDF5]">
               <Star size={12} className="fill-[#E87B39] text-[#E87B39]" />
-              {item.avg_rating.toFixed(1)}
-              <span className="font-normal text-[#94B0B3]">({item.review_count})</span>
+              {item.review_count > 0 ? (
+                <>
+                  {item.avg_rating.toFixed(1)}
+                  <span className="font-normal text-[#94B0B3]">({item.review_count})</span>
+                </>
+              ) : (
+                <span className="font-normal text-[#94B0B3]">Chưa có đánh giá</span>
+              )}
             </span>
             {(item.cuisine_name || item.category_name || item.accommodation_type) && (
               <span className="rounded-md bg-[#06151C]/80 border border-[#E6D9B7]/15 px-2 py-0.5 text-[10px] text-[#E6D9B7]">

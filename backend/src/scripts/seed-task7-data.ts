@@ -3082,15 +3082,13 @@ export async function runTask7Seed() {
         .input('website', sql.VarChar(255), r.website)
         .input('booking_url', sql.NVarChar(500), r.booking_url)
         .input('promo_label', sql.NVarChar(50), r.promo_label)
-        .input('avg_rating', sql.Decimal(3, 2), r.avg_rating)
-        .input('review_count', sql.Int, r.review_count)
         .input('view_count', sql.Int, r.view_count)
         .query(`
           UPDATE places SET
             description = @description, address = @address, district_id = @district_id,
             latitude = @latitude, longitude = @longitude, phone = @phone, website = @website,
-            booking_url = @booking_url, promo_label = @promo_label, avg_rating = @avg_rating,
-            review_count = @review_count, view_count = @view_count, status = 'ACTIVE', updated_at = GETDATE()
+            booking_url = @booking_url, promo_label = @promo_label,
+            view_count = @view_count, status = 'ACTIVE', updated_at = GETDATE()
           WHERE place_id = @place_id
         `);
 
@@ -3126,10 +3124,8 @@ export async function runTask7Seed() {
 
       await pool.request()
         .input('place_id', sql.Int, placeId)
-        .input('avg_rating', sql.Decimal(3, 2), r.avg_rating)
-        .input('review_count', sql.Int, r.review_count)
         .input('view_count', sql.Int, r.view_count)
-        .query('UPDATE places SET avg_rating = @avg_rating, review_count = @review_count, view_count = @view_count WHERE place_id = @place_id');
+        .query('UPDATE places SET view_count = @view_count WHERE place_id = @place_id');
 
       console.log(`  [Thêm mới] Nhà hàng: ${r.name} (place_id: ${placeId})`);
     }
@@ -3268,15 +3264,13 @@ export async function runTask7Seed() {
         .input('website', sql.VarChar(255), acc.website)
         .input('booking_url', sql.NVarChar(500), acc.booking_url)
         .input('promo_label', sql.NVarChar(50), acc.promo_label)
-        .input('avg_rating', sql.Decimal(3, 2), acc.avg_rating)
-        .input('review_count', sql.Int, acc.review_count)
         .input('view_count', sql.Int, acc.view_count)
         .query(`
           UPDATE places SET
             description = @description, address = @address, district_id = @district_id,
             latitude = @latitude, longitude = @longitude, phone = @phone, website = @website,
-            booking_url = @booking_url, promo_label = @promo_label, avg_rating = @avg_rating,
-            review_count = @review_count, view_count = @view_count, status = 'ACTIVE', updated_at = GETDATE()
+            booking_url = @booking_url, promo_label = @promo_label,
+            view_count = @view_count, status = 'ACTIVE', updated_at = GETDATE()
           WHERE place_id = @place_id
         `);
 
@@ -3321,10 +3315,8 @@ export async function runTask7Seed() {
 
       await pool.request()
         .input('place_id', sql.Int, placeId)
-        .input('avg_rating', sql.Decimal(3, 2), acc.avg_rating)
-        .input('review_count', sql.Int, acc.review_count)
         .input('view_count', sql.Int, acc.view_count)
-        .query('UPDATE places SET avg_rating = @avg_rating, review_count = @review_count, view_count = @view_count WHERE place_id = @place_id');
+        .query('UPDATE places SET view_count = @view_count WHERE place_id = @place_id');
 
       console.log(`  [Thêm mới] Lưu trú (${acc.accommodation_type}): ${acc.name} (place_id: ${placeId})`);
     }
@@ -3433,15 +3425,13 @@ export async function runTask7Seed() {
         .input('website', sql.VarChar(255), a.website)
         .input('booking_url', sql.NVarChar(500), a.booking_url)
         .input('promo_label', sql.NVarChar(50), a.promo_label)
-        .input('avg_rating', sql.Decimal(3, 2), a.avg_rating)
-        .input('review_count', sql.Int, a.review_count)
         .input('view_count', sql.Int, a.view_count)
         .query(`
           UPDATE places SET
             description = @description, address = @address, district_id = @district_id,
             latitude = @latitude, longitude = @longitude, phone = @phone, website = @website,
-            booking_url = @booking_url, promo_label = @promo_label, avg_rating = @avg_rating,
-            review_count = @review_count, view_count = @view_count, status = 'ACTIVE', updated_at = GETDATE()
+            booking_url = @booking_url, promo_label = @promo_label,
+            view_count = @view_count, status = 'ACTIVE', updated_at = GETDATE()
           WHERE place_id = @place_id
         `);
 
@@ -3485,10 +3475,8 @@ export async function runTask7Seed() {
 
       await pool.request()
         .input('place_id', sql.Int, placeId)
-        .input('avg_rating', sql.Decimal(3, 2), a.avg_rating)
-        .input('review_count', sql.Int, a.review_count)
         .input('view_count', sql.Int, a.view_count)
-        .query('UPDATE places SET avg_rating = @avg_rating, review_count = @review_count, view_count = @view_count WHERE place_id = @place_id');
+        .query('UPDATE places SET view_count = @view_count WHERE place_id = @place_id');
 
       console.log(`  [Thêm mới] Điểm du lịch: ${a.name} (place_id: ${placeId})`);
     }

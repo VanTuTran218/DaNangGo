@@ -125,8 +125,14 @@ function FavoritePlacesContent() {
                       </p>
                       <p className="flex items-center gap-1 text-sm text-amber-600">
                         <Star size={14} className="fill-amber-400 text-amber-400" />
-                        {Number(place.avg_rating || 0).toFixed(1)}
-                        <span className="text-gray-400">({place.review_count} đánh giá)</span>
+                        {place.review_count > 0 ? (
+                          <>
+                            {Number(place.avg_rating || 0).toFixed(1)}
+                            <span className="text-gray-400">({place.review_count} đánh giá)</span>
+                          </>
+                        ) : (
+                          <span className="text-gray-400">Chưa có đánh giá</span>
+                        )}
                       </p>
                     </div>
                   </Link>

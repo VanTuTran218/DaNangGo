@@ -106,7 +106,7 @@ export default function PlaceStats({
           <div>
             <div className="flex items-baseline gap-1.5">
               <span className="home-serif text-3xl sm:text-[34px] font-semibold text-[#FFFDF5] leading-none">
-                {avgRating.toFixed(1)}
+                {reviewCount > 0 ? avgRating.toFixed(1) : '0.0'}
               </span>
               <span className="text-xs text-[#CBD9DA]/75 font-medium">/ 5.0</span>
             </div>
@@ -122,7 +122,7 @@ export default function PlaceStats({
                     <Star
                       size={11.5}
                       className={
-                        s <= Math.round(avgRating)
+                        reviewCount > 0 && s <= Math.round(avgRating)
                           ? 'fill-[#E87B39] text-[#E87B39]'
                           : 'text-white/20'
                       }
@@ -131,7 +131,9 @@ export default function PlaceStats({
                 ))}
               </div>
               <span className="text-xs text-[#CBD9DA]/80 font-medium">
-                ({animatedReviews.toLocaleString('vi-VN')} đánh giá)
+                {reviewCount > 0
+                  ? `(${animatedReviews.toLocaleString('vi-VN')} đánh giá)`
+                  : '(Chưa có đánh giá)'}
               </span>
             </div>
           </div>

@@ -111,7 +111,9 @@ export default function HotelIndexList({
                   </span>
                 </div>
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#F6B27B] shrink-0">
-                  ★ {hovered.rating}
+                  {hovered.reviews > 0
+                    ? `★ ${hovered.rating.toFixed(1)}`
+                    : "Chưa có đánh giá"}
                 </span>
               </div>
             </>
@@ -175,12 +177,20 @@ export default function HotelIndexList({
                       size={12.5}
                       className="fill-[#E87B39] text-[#E87B39] shrink-0"
                     />
-                    <span className="font-semibold text-[#FFFDF5]">
-                      {hotel.rating}
-                    </span>
-                    <span className="text-[#CBD9DA]/65">
-                      ({hotel.reviews.toLocaleString("vi-VN")})
-                    </span>
+                    {hotel.reviews > 0 ? (
+                      <>
+                        <span className="font-semibold text-[#FFFDF5]">
+                          {hotel.rating.toFixed(1)}
+                        </span>
+                        <span className="text-[#CBD9DA]/65">
+                          ({hotel.reviews.toLocaleString("vi-VN")})
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-[#CBD9DA]/65">
+                        Chưa có đánh giá
+                      </span>
+                    )}
                   </div>
 
                   <div className="md:col-span-3 flex items-center justify-between md:justify-end gap-3">

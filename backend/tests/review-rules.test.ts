@@ -29,7 +29,11 @@ test('cooldown blocks duplicate submissions and keeps a ledger after successful 
     input(name: string, _type: unknown, value: number) { this.params[name] = value; return this; },
     async query(text: string) {
       queries.push(text);
-      if (text.includes('FROM review_cooldowns')) return { recordset: [{ retry_after_ms: cooldowns.get(`${this.params.user_id}:${this.params.place_id}`) ?? 0 }] };
+      if (text.includes('FROM review_cooldowns')) {
+        const key = `${this.params.user_id}:${this.params.place_id}`;
+        const retryAfter = cooldowns.get(key);
+        return { recordset: retryAfter === undefined ? [] : [{ retry_after_ms: retryAfter }] };
+      }
       if (text.includes('INSERT INTO reviews')) return { recordset: [{ review_id: 42, created_at: new Date() }] };
       if (text.includes('SELECT place_id FROM reviews')) return { recordset: [{ place_id: 9 }] };
       if (text.includes('SELECT place_id FROM places')) return { recordset: [{ place_id: 9 }] };
@@ -49,24 +53,45 @@ test('cooldown blocks duplicate submissions and keeps a ledger after successful 
   t.mock.method(sql, 'connect', async () => pool);
   await connectDB();
   try {
+    // Chưa từng review: recordset rỗng -> cho phép gửi và retry_after_ms = 0
+    assert.equal(await findReviewRetryAfterMs(99, 9), 0);
+    assert.deepEqual(await insertApprovedReview(9, 99, 4, 'Lần đầu'), { reviewId: 42 });
+    assert.equal(commits, 1);
+
+    // Chưa đủ 24 giờ: bị chặn, rollback và trả 429 với thông báo 24 giờ
+    queries.length = 0;
     assert.deepEqual(await insertApprovedReview(9, 5, 4, 'Tốt'), { retryAfterMs: 1000 });
-    assert.equal(commits, 0);
+    assert.equal(commits, 1);
     assert.equal(rollbacks, 1);
     assert.ok(!queries.some(query => query.includes('INSERT INTO reviews')));
     await assert.rejects(createReview(9, 5, { rating: 4, comment: 'Tốt' }, []), (error: unknown) =>
-      error instanceof ReviewError && error.status === 429 && error.message.includes('7 ngày'));
+      error instanceof ReviewError &&
+      error.status === 429 &&
+      error.message.includes('Bạn cần chờ đủ 24 giờ kể từ lần đánh giá trước để gửi tiếp.'));
 
+    // Địa điểm khác hoặc user khác: không bị ảnh hưởng
     assert.deepEqual(await insertApprovedReview(10, 5, 4, 'Tốt'), { reviewId: 42 });
     assert.deepEqual(await insertApprovedReview(9, 6, 4, 'Tốt'), { reviewId: 42 });
+
+    // Đủ / quá 24 giờ (kể cả khi chưa đủ 7 ngày): retry_after_ms = 0 -> cho phép gửi và cập nhật ledger
     cooldowns.set('5:9', 0);
     assert.deepEqual(await insertApprovedReview(9, 5, 4, 'Tốt'), { reviewId: 42 });
     assert.ok(queries.some(query => query.includes("'APPROVED'") && query.includes('INSERT INTO reviews')));
     assert.ok(queries.some(query => query.includes('UPDATE places') && query.includes("status = 'APPROVED'")));
     assert.ok(queries.indexOf(queries.find(query => query.includes('UPDATE places'))!) > queries.indexOf(queries.find(query => query.includes('INSERT INTO reviews'))!));
-    assert.equal(commits, 3);
+    assert.equal(commits, 4);
     assert.ok(queries.some(query => query.includes('UPDATE review_cooldowns SET last_reviewed_at')));
-    assert.match(queries.find(query => query.includes('FROM review_cooldowns'))!, /DATEADD\(DAY, 7, last_reviewed_at\)/);
+    const insertCooldownQuery = queries.find(query => query.includes('FROM review_cooldowns'))!;
+    assert.match(insertCooldownQuery, /DATEADD\(HOUR, -24, SYSDATETIME\(\)\)/);
+    assert.match(insertCooldownQuery, /DATEADD\(HOUR, 24, last_reviewed_at\)/);
+    assert.doesNotMatch(insertCooldownQuery, /DATEADD\(DAY, -?7/);
+
+    queries.length = 0;
     assert.equal(await findReviewRetryAfterMs(5, 9), 0);
+    const eligibilityQuery = queries.find(query => query.includes('FROM review_cooldowns'))!;
+    assert.match(eligibilityQuery, /DATEADD\(HOUR, -24, SYSDATETIME\(\)\)/);
+    assert.match(eligibilityQuery, /DATEADD\(HOUR, 24, last_reviewed_at\)/);
+    assert.doesNotMatch(eligibilityQuery, /DATEADD\(DAY, -?7/);
 
     queries.length = 0;
     await findApprovedReviewImage(9, 42, 1);
@@ -74,7 +99,7 @@ test('cooldown blocks duplicate submissions and keeps a ledger after successful 
 
     failSummary = true;
     await assert.rejects(insertApprovedReview(9, 5, 4, 'Tốt'), /summary failed/);
-    assert.equal(commits, 3);
+    assert.equal(commits, 4);
     assert.equal(rollbacks, 3);
     failSummary = false;
 
@@ -100,28 +125,43 @@ test('cooldown blocks duplicate submissions and keeps a ledger after successful 
   }
 });
 
-test('error message 429 formats duration correctly', () => {
-  // Kiểm tra logic format thời gian thủ công
-  function formatRetryAfter(retryAfterMs: number): string {
-    const totalMinutes = Math.ceil(retryAfterMs / 60000);
-    const days = Math.floor(totalMinutes / 1440);
-    const hours = Math.floor((totalMinutes % 1440) / 60);
-    const minutes = totalMinutes % 60;
-    const parts: string[] = [];
-    if (days > 0) parts.push(`${days} ngày`);
-    if (hours > 0) parts.push(`${hours} giờ`);
-    // Chỉ hiển thị phút khi >= 1 phút thực (60 giây), để tránh "1 phút" cho 30 giây do Math.ceil
-    if (minutes > 0 && days === 0 && retryAfterMs >= 60000) parts.push(`${minutes} phút`);
-    return parts.join(' ') || 'ít phút';
-  }
+test('createReview 429 message formats remaining cooldown duration', async (t) => {
+  let retryAfterMs = 0;
+  const request = () => ({
+    input() { return this; },
+    async query(text: string) {
+      if (text.includes("status = 'ACTIVE'") && text.includes('SELECT 1 AS found')) return { recordset: [{ found: 1 }] };
+      if (text.includes('FROM review_cooldowns')) return { recordset: [{ retry_after_ms: retryAfterMs }] };
+      return { recordset: [] };
+    },
+  });
+  const pool = {
+    request,
+    transaction() { return { request, async begin() {}, async commit() {}, async rollback() {} }; },
+    async close() {},
+  };
+  t.mock.method(sql, 'connect', async () => pool);
+  await connectDB();
+  try {
+    retryAfterMs = (23 * 60 + 30) * 60000;
+    await assert.rejects(createReview(9, 5, { rating: 4, comment: 'Tốt' }, []), (error: unknown) =>
+      error instanceof ReviewError &&
+      error.status === 429 &&
+      error.message === 'Bạn cần chờ đủ 24 giờ kể từ lần đánh giá trước để gửi tiếp. Còn khoảng 23 giờ 30 phút.');
 
-  // 7 ngày đầy đủ
-  assert.equal(formatRetryAfter(7 * 24 * 60 * 60 * 1000), '7 ngày');
-  // 1 ngày 6 giờ
-  assert.equal(formatRetryAfter((1 * 1440 + 6 * 60) * 60000), '1 ngày 6 giờ');
-  // 45 phút
-  assert.equal(formatRetryAfter(45 * 60000), '45 phút');
-  // Chưa tới 1 phút
-  assert.equal(formatRetryAfter(30000), 'ít phút');
+    retryAfterMs = 45 * 60000;
+    await assert.rejects(createReview(9, 5, { rating: 4, comment: 'Tốt' }, []), (error: unknown) =>
+      error instanceof ReviewError &&
+      error.status === 429 &&
+      error.message === 'Bạn cần chờ đủ 24 giờ kể từ lần đánh giá trước để gửi tiếp. Còn khoảng 45 phút.');
+
+    retryAfterMs = 30000;
+    await assert.rejects(createReview(9, 5, { rating: 4, comment: 'Tốt' }, []), (error: unknown) =>
+      error instanceof ReviewError &&
+      error.status === 429 &&
+      error.message === 'Bạn cần chờ đủ 24 giờ kể từ lần đánh giá trước để gửi tiếp. Còn khoảng ít phút.');
+  } finally {
+    await closeDB();
+  }
 });
 

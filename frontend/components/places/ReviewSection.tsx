@@ -365,8 +365,7 @@ export default function ReviewSection({
           <h3 className="home-serif text-lg font-semibold text-[#102832]">Viết đánh giá</h3>
           {!authLoading && user?.role === "USER" ? (
             <p className="mt-1 text-xs leading-5 text-[#4F5D63]">
-              Bạn có thể gửi nhiều đánh giá, kể cả cho cùng địa điểm. Mỗi địa
-              điểm cần cách nhau đúng 7 ngày giữa các lần gửi.
+              Các lần đánh giá cùng một địa điểm cần cách nhau ít nhất 24 giờ.
             </p>
           ) : null}
           {notice ? (
@@ -432,7 +431,7 @@ export default function ReviewSection({
           ) : null}
           {!authLoading && user?.role === "USER" && waiting && !loadError && !(myReview && myReview.status !== "APPROVED") ? (
             <p role="status" className="mt-4 rounded-[2px] border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-              Bạn cần chờ đủ 7 ngày kể từ lần đánh giá trước. Có thể đánh giá lại sau{" "}
+              Bạn cần chờ đủ 24 giờ kể từ lần đánh giá trước. Có thể đánh giá lại sau{" "}
               <time dateTime={new Date(nextReviewAt).toISOString()}>
                 {new Date(nextReviewAt).toLocaleString("vi-VN")}
               </time>.

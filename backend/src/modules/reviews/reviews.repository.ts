@@ -265,9 +265,9 @@ export async function insertApprovedReview(
       .request()
       .input("user_id", sql.Int, userId)
       .input("place_id", sql.Int, placeId).query(`
-        SELECT CASE WHEN last_reviewed_at > DATEADD(DAY, -7, SYSDATETIME())
-          THEN CASE WHEN DATEDIFF_BIG(MILLISECOND, SYSDATETIME(), DATEADD(DAY, 7, last_reviewed_at)) > 0
-            THEN DATEDIFF_BIG(MILLISECOND, SYSDATETIME(), DATEADD(DAY, 7, last_reviewed_at)) ELSE 1 END
+        SELECT CASE WHEN last_reviewed_at > DATEADD(HOUR, -24, SYSDATETIME())
+          THEN CASE WHEN DATEDIFF_BIG(MILLISECOND, SYSDATETIME(), DATEADD(HOUR, 24, last_reviewed_at)) > 0
+            THEN DATEDIFF_BIG(MILLISECOND, SYSDATETIME(), DATEADD(HOUR, 24, last_reviewed_at)) ELSE 1 END
           ELSE 0 END AS retry_after_ms
         FROM review_cooldowns WHERE user_id = @user_id AND place_id = @place_id
       `);
@@ -365,9 +365,9 @@ export async function findReviewRetryAfterMs(userId: number, placeId: number): P
   const result = await getPool().request()
     .input("user_id", sql.Int, userId)
     .input("place_id", sql.Int, placeId).query(`
-      SELECT CASE WHEN last_reviewed_at > DATEADD(DAY, -7, SYSDATETIME())
-        THEN CASE WHEN DATEDIFF_BIG(MILLISECOND, SYSDATETIME(), DATEADD(DAY, 7, last_reviewed_at)) > 0
-          THEN DATEDIFF_BIG(MILLISECOND, SYSDATETIME(), DATEADD(DAY, 7, last_reviewed_at)) ELSE 1 END
+      SELECT CASE WHEN last_reviewed_at > DATEADD(HOUR, -24, SYSDATETIME())
+        THEN CASE WHEN DATEDIFF_BIG(MILLISECOND, SYSDATETIME(), DATEADD(HOUR, 24, last_reviewed_at)) > 0
+          THEN DATEDIFF_BIG(MILLISECOND, SYSDATETIME(), DATEADD(HOUR, 24, last_reviewed_at)) ELSE 1 END
         ELSE 0 END AS retry_after_ms
       FROM review_cooldowns WHERE user_id = @user_id AND place_id = @place_id
     `);

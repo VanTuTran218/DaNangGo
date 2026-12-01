@@ -716,7 +716,7 @@ export default function AccommodationForm({ initialData, onSuccess }: Accommodat
             title="5. Vị trí trên bản đồ du lịch Đà Nẵng"
             description="Tọa độ GPS giúp khách du lịch chỉ đường và định vị trên bản đồ tương tác"
           >
-            <MapPicker lat={lat} lng={lng} placeName={name} onLatChange={setLat} onLngChange={setLng} />
+            <MapPicker lat={lat} lng={lng} placeName={name} category="luutru" onLatChange={setLat} onLngChange={setLng} />
           </FormSection>
         </fieldset>
 

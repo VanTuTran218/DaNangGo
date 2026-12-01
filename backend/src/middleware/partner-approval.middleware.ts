@@ -11,6 +11,10 @@ declare global {
 }
 
 export const requireApprovedPartner: RequestHandler = async (_req, res, next) => {
+  if (res.locals.authRole === 'ADMIN') {
+    next();
+    return;
+  }
   const userId = res.locals.authUserId;
   if (!userId) {
     next(new AuthError(401, 'Vui lòng đăng nhập để tiếp tục.'));

@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { AiDescriptionAssistant } from '@/components/ai/AiTools';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import type { PartnerPlace, PartnerPlaceStatus } from '@/types/partner';
+import type { PartnerPlace, PartnerPlaceStatus, PartnerOpeningHour } from '@/types/partner';
 import { createPartnerPlace, updatePartnerPlace } from '@/lib/api/partner';
 import { getDistricts, getCuisines, type CategoryItem } from '@/lib/api/categories';
 import { ApiError } from '@/lib/api/client';
@@ -32,6 +32,66 @@ import Image from 'next/image';
 import Link from 'next/link';
 import ToastNotification, { type ToastItem } from '@/components/ui/ToastNotification';
 import { getFriendlyErrorMessage, extractFieldErrors } from '@/lib/utils/formatError';
+
+const WEEK_DAYS = [
+  { day: 2, label: 'Thứ Hai' },
+  { day: 3, label: 'Thứ Ba' },
+  { day: 4, label: 'Thứ Tư' },
+  { day: 5, label: 'Thứ Năm' },
+  { day: 6, label: 'Thứ Sáu' },
+  { day: 7, label: 'Thứ Bảy' },
+  { day: 1, label: 'Chủ Nhật' },
+];
+
+const TIME_OPTIONS_24H: string[] = Array.from({ length: 48 }, (_, i) => {
+  const hh = String(Math.floor(i / 2)).padStart(2, '0');
+  const mm = i % 2 === 0 ? '00' : '30';
+  return `${hh}:${mm}`;
+});
+
+function buildTimeOptions(current: string): string[] {
+  if (current && /^([01]\d|2[0-3]):[0-5]\d$/.test(current) && !TIME_OPTIONS_24H.includes(current)) {
+    return [...TIME_OPTIONS_24H, current].sort();
+  }
+  return TIME_OPTIONS_24H;
+}
+
+interface DaySchedule {
+  dayOfWeek: number;
+  label: string;
+  isOpen: boolean;
+  openTime: string;
+  closeTime: string;
+}
+
+function buildInitialSchedule(initialData?: PartnerPlace): DaySchedule[] {
+  const existing = initialData?.openingHours;
+  if (existing && existing.length > 0) {
+    const map = new Map(existing.map((h) => [h.dayOfWeek, h]));
+    return WEEK_DAYS.map(({ day, label }) => {
+      const found = map.get(day);
+      return found
+        ? { dayOfWeek: day, label, isOpen: true, openTime: found.openTime, closeTime: found.closeTime }
+        : { dayOfWeek: day, label, isOpen: false, openTime: '08:00', closeTime: '22:00' };
+    });
+  }
+
+  let defaultOpen = '08:00';
+  let defaultClose = '22:00';
+  const match = initialData?.openHours?.match(/^([01]?\d|2[0-3]):([0-5]\d)\s*[-–]\s*([01]?\d|2[0-3]):([0-5]\d)$/);
+  if (match) {
+    defaultOpen = `${match[1].padStart(2, '0')}:${match[2]}`;
+    defaultClose = `${match[3].padStart(2, '0')}:${match[4]}`;
+  }
+
+  return WEEK_DAYS.map(({ day, label }) => ({
+    dayOfWeek: day,
+    label,
+    isOpen: true,
+    openTime: defaultOpen,
+    closeTime: defaultClose,
+  }));
+}
 
 interface PlaceFormProps {
   initialData?: PartnerPlace;
@@ -67,6 +127,7 @@ export default function PlaceForm({
     initialData?.priceMax ?? 300000
   );
   const [openHours, setOpenHours] = useState(initialData?.openHours || '08:00 - 22:00');
+  const [schedule, setSchedule] = useState<DaySchedule[]>(() => buildInitialSchedule(initialData));
 
   const [phone, setPhone] = useState(initialData?.phone || '');
   const [website, setWebsite] = useState(initialData?.website || '');
@@ -249,8 +310,18 @@ export default function PlaceForm({
       priceMin,
       priceMax,
       priceUnit: 'món',
-      openHours: openHours.trim(),
-      openDays: ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ Nhật'],
+      openHours: (() => {
+        const firstOpen = schedule.find((d) => d.isOpen);
+        return firstOpen ? `${firstOpen.openTime} - ${firstOpen.closeTime}` : openHours.trim();
+      })(),
+      openDays: schedule.filter((d) => d.isOpen).map((d) => d.label),
+      openingHours: schedule
+        .filter((d) => d.isOpen)
+        .map<PartnerOpeningHour>((d) => ({
+          dayOfWeek: d.dayOfWeek,
+          openTime: d.openTime,
+          closeTime: d.closeTime,
+        })),
       amenities: ['Wifi miễn phí', 'Điều hòa', 'Thanh toán thẻ'],
       images,
       lat,
@@ -259,7 +330,13 @@ export default function PlaceForm({
       phone: phone.trim() || undefined,
       website: website.trim() || undefined,
       partnerId: isAdminMode && partnerId ? partnerId : undefined,
-      status: isAdminMode ? status : isSubmitForReview ? 'PENDING' : 'HIDDEN',
+      status: isAdminMode
+        ? status
+        : initialData
+          ? undefined
+          : isSubmitForReview
+            ? 'PENDING'
+            : 'HIDDEN',
     };
 
     const isPlaceLocked = initialData?.status === 'LOCKED' && !isAdminMode;
@@ -615,18 +692,118 @@ export default function PlaceForm({
                 </div>
               </div>
 
-              {/* Giờ mở cửa */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Khung giờ đón khách trong ngày
-                </label>
-                <input
-                  type="text"
-                  value={openHours}
-                  onChange={(e) => setOpenHours(e.target.value)}
-                  placeholder="VD: 07:00 - 22:30, hoặc 10:00 - 14:00 & 16:30 - 22:00"
-                  className="w-full px-4 py-3 text-sm bg-slate-50 border border-slate-300 rounded-2xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/25 focus:border-teal-500 transition-all"
-                />
+              {/* Giờ mở cửa từng ngày trong tuần */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700">
+                      Lịch hoạt động từng ngày trong tuần (24h)
+                    </label>
+                    <p className="text-[11px] text-slate-400">
+                      Chỉnh khung giờ mở/đóng riêng cho từng ngày hoặc bật &quot;Tạm nghỉ&quot;.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const monday = schedule.find((d) => d.dayOfWeek === 2);
+                      if (!monday) return;
+                      setSchedule((prev) =>
+                        prev.map((d) => ({
+                          ...d,
+                          isOpen: monday.isOpen,
+                          openTime: monday.openTime,
+                          closeTime: monday.closeTime,
+                        }))
+                      );
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-700 text-[11px] font-bold border border-teal-200 transition-colors cursor-pointer"
+                  >
+                    Áp dụng Thứ Hai cho cả tuần
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {schedule.map((item) => (
+                    <div
+                      key={item.dayOfWeek}
+                      className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl border transition-colors ${
+                        item.isOpen
+                          ? 'bg-slate-50/80 border-slate-200'
+                          : 'bg-rose-50/40 border-rose-200/70'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-[140px]">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSchedule((prev) =>
+                              prev.map((d) =>
+                                d.dayOfWeek === item.dayOfWeek ? { ...d, isOpen: !d.isOpen } : d
+                              )
+                            )
+                          }
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                            item.isOpen
+                              ? 'bg-teal-600 text-white border-teal-600'
+                              : 'bg-white text-rose-600 border-rose-300'
+                          }`}
+                        >
+                          {item.isOpen ? 'Mở cửa' : 'Tạm nghỉ'}
+                        </button>
+                        <span className="text-xs font-bold text-slate-800">{item.label}</span>
+                      </div>
+
+                      {item.isOpen ? (
+                        <div className="flex items-center gap-2">
+                          <select
+                            aria-label={`Giờ mở ${item.label}`}
+                            value={item.openTime}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setSchedule((prev) =>
+                                prev.map((d) =>
+                                  d.dayOfWeek === item.dayOfWeek ? { ...d, openTime: val } : d
+                                )
+                              );
+                            }}
+                            className="px-3 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/25 focus:border-teal-500"
+                          >
+                            {buildTimeOptions(item.openTime).map((t) => (
+                              <option key={t} value={t}>
+                                {t}
+                              </option>
+                            ))}
+                          </select>
+                          <span className="text-xs text-slate-400 font-semibold">–</span>
+                          <select
+                            aria-label={`Giờ đóng ${item.label}`}
+                            value={item.closeTime}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setSchedule((prev) =>
+                                prev.map((d) =>
+                                  d.dayOfWeek === item.dayOfWeek ? { ...d, closeTime: val } : d
+                                )
+                              );
+                            }}
+                            className="px-3 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/25 focus:border-teal-500"
+                          >
+                            {buildTimeOptions(item.closeTime).map((t) => (
+                              <option key={t} value={t}>
+                                {t}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ) : (
+                        <span className="text-xs font-semibold text-rose-600">
+                          Tạm nghỉ cả ngày
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           </FormSection>

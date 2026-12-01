@@ -46,6 +46,18 @@ interface AccommodationFormProps {
 }
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const TIME_OPTIONS_24H: string[] = Array.from({ length: 48 }, (_, i) => {
+  const hh = String(Math.floor(i / 2)).padStart(2, '0');
+  const mm = i % 2 === 0 ? '00' : '30';
+  return `${hh}:${mm}`;
+});
+
+function buildTimeOptions(current: string): string[] {
+  if (current && TIME_RE.test(current) && !TIME_OPTIONS_24H.includes(current)) {
+    return [...TIME_OPTIONS_24H, current].sort();
+  }
+  return TIME_OPTIONS_24H;
+}
 const inputCls = (hasError?: boolean) =>
   `w-full px-4 py-3 text-sm bg-slate-50 border rounded-2xl focus:bg-white focus:outline-none transition-all disabled:opacity-60 ${
     hasError
@@ -415,25 +427,35 @@ export default function AccommodationForm({ initialData, onSuccess }: Accommodat
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Giờ nhận phòng (Check-in)</label>
-                  <input
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Giờ nhận phòng (24h)</label>
+                  <select
                     id="acc-field-checkInTime"
-                    type="time"
                     value={checkInTime}
                     onChange={(e) => setCheckInTime(e.target.value)}
                     className={inputCls(!!errors.checkInTime)}
-                  />
+                  >
+                    {buildTimeOptions(checkInTime).map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
                   <FieldError msg={errors.checkInTime} />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Giờ trả phòng (Check-out)</label>
-                  <input
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Giờ trả phòng (24h)</label>
+                  <select
                     id="acc-field-checkOutTime"
-                    type="time"
                     value={checkOutTime}
                     onChange={(e) => setCheckOutTime(e.target.value)}
                     className={inputCls(!!errors.checkOutTime)}
-                  />
+                  >
+                    {buildTimeOptions(checkOutTime).map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
                   <FieldError msg={errors.checkOutTime} />
                 </div>
               </div>

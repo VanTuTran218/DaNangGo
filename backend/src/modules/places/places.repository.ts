@@ -350,7 +350,9 @@ export async function searchPlaces(
        FROM opening_hours WHERE place_id = p.place_id AND day_of_week = DATEPART(dw, GETDATE())) AS today_hours,
       (SELECT STRING_AGG(CONVERT(varchar(1), days.day_of_week), ',')
        FROM (SELECT DISTINCT day_of_week FROM opening_hours WHERE place_id = p.place_id) days) AS opening_days,
-      (CASE WHEN EXISTS (
+      (CASE WHEN (
+        p.place_type = 'ACCOMMODATION' AND NOT EXISTS (SELECT 1 FROM opening_hours oh0 WHERE oh0.place_id = p.place_id)
+      ) OR EXISTS (
         SELECT 1 FROM opening_hours oh
         WHERE oh.place_id = p.place_id
           AND oh.day_of_week = DATEPART(dw, GETDATE())
@@ -612,10 +614,23 @@ export async function findPlaceById(place_id: number): Promise<PlaceDetailRespon
   // 3. Tính giờ mở cửa hôm nay & trạng thái isOpenNow theo múi giờ Việt Nam (Asia/Ho_Chi_Minh - UTC+7)
   const vnTime = getVietnamTime();
   const todayHourRecord = opening_hours.find((h) => h.day_of_week === vnTime.dayOfWeek);
+  const isAccommodationWithoutHours = row.place_type === 'ACCOMMODATION' && opening_hours.length === 0;
+  const isOtherWithoutHours = row.place_type !== 'ACCOMMODATION' && opening_hours.length === 0;
   const today_hours = todayHourRecord
     ? `${todayHourRecord.open_time} - ${todayHourRecord.close_time}`
-    : null;
-  const isOpenNow = calculateIsOpenNow(opening_hours, vnTime);
+    : isAccommodationWithoutHours
+      ? 'Mở cửa 24/7'
+      : isOtherWithoutHours
+        ? '08:00 - 22:00'
+        : null;
+  const isOpenNow = isAccommodationWithoutHours
+    ? true
+    : isOtherWithoutHours
+      ? calculateIsOpenNow(
+          [{ opening_id: 0, place_id, day_of_week: vnTime.dayOfWeek, open_time: '08:00', close_time: '22:00' }],
+          vnTime
+        )
+      : calculateIsOpenNow(opening_hours, vnTime);
 
   // 4. Khởi tạo đối tượng chi tiết địa điểm
   const detail: PlaceDetailResponseDto = {

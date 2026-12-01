@@ -1,3 +1,9 @@
+export interface OpeningHourInput {
+  day_of_week: number;
+  open_time: string;
+  close_time: string;
+}
+
 export interface CreateRestaurantDto {
   name: string;
   description?: string;
@@ -13,6 +19,8 @@ export interface CreateRestaurantDto {
   price_max?: number;
   promo_label?: string;
   images?: string[];
+  open_hours?: string;
+  opening_hours?: OpeningHourInput[];
   partner_id?: number;
   status?: string;
 }

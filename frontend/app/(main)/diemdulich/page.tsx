@@ -274,7 +274,7 @@ function mapData(raw: typeof RAW_ATTRACTIONS): AttractionData[] {
       tint = "amber";
     else if (cat.includes("Check-in") || cat.includes("Ảnh")) tint = "pink";
     else if (cat.includes("Giải trí")) tint = "purple";
-    return { ...item, badgeTint: tint };
+    return { ...item, rating: 0, reviews: 0, badgeTint: tint };
   });
 }
 
@@ -414,7 +414,8 @@ function DiemDuLichContent() {
               location: item.district_name
                 ? `${item.district_name}`
                 : item.address || "Đà Nẵng",
-              rating: Number((item.avg_rating || 4.8).toFixed(1)),
+              rating: Number((item.avg_rating ?? 0).toFixed(1)),
+              reviews: item.review_count ?? 0,
               visitors: (item.view_count || 100) * 150,
               img: safeImg,
               shortDesc: item.description
@@ -720,7 +721,9 @@ function DiemDuLichContent() {
                                       size={11.5}
                                       className="fill-[#E87B39] text-[#E87B39]"
                                     />{" "}
-                                    {item.rating}
+                                    {(item.reviews ?? 0) > 0
+                                      ? `${item.rating.toFixed(1)} (${item.reviews!.toLocaleString("vi-VN")})`
+                                      : "Chưa có đánh giá"}
                                   </span>
                                 </div>
                               </div>

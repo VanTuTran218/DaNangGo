@@ -315,6 +315,9 @@ async function exportDatabaseSql() {
     'dbo.opening_hours',
     'dbo.reviews',
     'dbo.review_images',
+    'dbo.review_cooldowns',
+    'dbo.partner_review_replies',
+    'dbo.favorites',
     'dbo.user_favorites',
     'dbo.itinerary_catalog_places',
     'dbo.itinerary_catalog_preferences',
@@ -329,7 +332,16 @@ async function exportDatabaseSql() {
     'dbo.survey_responses',
     'dbo.survey_answers',
     'dbo.events',
+    'dbo.event_submissions',
+    'dbo.event_reminders',
   ];
+
+  // Bỏ qua dữ liệu phiên đăng nhập / OTP tạm thời khi xuất file database.sql dùng chung
+  const skipDataTables = new Set([
+    'dbo.refresh_tokens',
+    'dbo.email_verifications',
+    'dbo.password_reset_tokens',
+  ]);
 
   const sortedTables = [...tables].sort((a, b) => {
     const keyA = `${a.schema_name}.${a.table_name}`;
@@ -345,6 +357,7 @@ async function exportDatabaseSql() {
   let totalExportedRows = 0;
 
   for (const tbl of sortedTables) {
+    if (skipDataTables.has(`${tbl.schema_name}.${tbl.table_name}`)) continue;
     const tblCols = colsRes.recordset.filter((c) => c.object_id === tbl.object_id && !c.is_computed);
     if (tblCols.length === 0) continue;
 

@@ -18,6 +18,8 @@ export interface MapClientProps {
   routeOrigin?: Coordinates;
   routeDestination?: MapPlace | null;
   resetViewSignal?: number;
+  interactivePick?: boolean;
+  onLocationPick?: (lat: number, lng: number) => void;
 }
 
 function MapResizeHandler() {
@@ -36,8 +38,28 @@ function MapResizeHandler() {
   return null;
 }
 
-function MapCamera({ selectedId, locations, userPosition, zoomLevel, onZoomChange, route, resetViewSignal }: MapClientProps) {
-  const map = useMapEvents({ zoomend: () => onZoomChange?.(map.getZoom()) });
+function MapCamera({
+  selectedId,
+  locations,
+  userPosition,
+  zoomLevel,
+  onZoomChange,
+  route,
+  resetViewSignal,
+  interactivePick,
+  onLocationPick,
+}: MapClientProps) {
+  const map = useMapEvents({
+    zoomend: () => onZoomChange?.(map.getZoom()),
+    click: (e) => {
+      if (interactivePick && onLocationPick) {
+        onLocationPick(
+          Number(e.latlng.lat.toFixed(6)),
+          Number(e.latlng.lng.toFixed(6)),
+        );
+      }
+    },
+  });
   const selected = locations.find(location => location.id === selectedId);
   const lat = selected?.lat;
   const lng = selected?.lng;
@@ -47,7 +69,18 @@ function MapCamera({ selectedId, locations, userPosition, zoomLevel, onZoomChang
   }, [map, zoomLevel]);
 
   useEffect(() => {
-    if (lat !== undefined && lng !== undefined) map.flyTo([lat, lng], 15, { duration: 1 });
+    if (
+      lat !== undefined &&
+      lng !== undefined &&
+      Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      lat >= -90 &&
+      lat <= 90 &&
+      lng >= -180 &&
+      lng <= 180
+    ) {
+      map.flyTo([lat, lng], Math.max(map.getZoom(), 15), { duration: 0.7 });
+    }
   }, [map, lat, lng]);
 
   useEffect(() => {
@@ -130,13 +163,43 @@ function createPlaceIcon(place: MapPlace, selected: boolean) {
 }
 
 export default function MapClient(props: MapClientProps) {
-  const { locations, selectedId, onSelect, zoomLevel, radius, userPosition, mapLayer = 'street', route, routeOrigin, routeDestination } = props;
+  const {
+    locations,
+    selectedId,
+    onSelect,
+    zoomLevel,
+    radius,
+    userPosition,
+    mapLayer = 'street',
+    route,
+    routeOrigin,
+    routeDestination,
+    interactivePick = false,
+    onLocationPick,
+  } = props;
+  const initialSelected = locations.find((l) => l.id === selectedId);
+  const initialCenter: Coordinates =
+    initialSelected && Number.isFinite(initialSelected.lat) && Number.isFinite(initialSelected.lng)
+      ? [initialSelected.lat, initialSelected.lng]
+      : userPosition ?? DANANG_CENTER;
   const center = userPosition ?? DANANG_CENTER;
   const userIcon = L.divIcon({
     html: '<span class="map-user-dot"></span>', className: 'user-location-icon', iconSize: [18, 18], iconAnchor: [9, 9],
   });
   return (
-    <MapContainer center={DANANG_CENTER} zoom={zoomLevel} minZoom={3} maxZoom={19} style={{ width: '100%', height: '100%', zIndex: 0 }} zoomControl={false}>
+    <MapContainer
+      center={initialCenter}
+      zoom={zoomLevel}
+      minZoom={3}
+      maxZoom={19}
+      style={{
+        width: '100%',
+        height: '100%',
+        zIndex: 0,
+        cursor: interactivePick ? 'crosshair' : undefined,
+      }}
+      zoomControl={false}
+    >
       <BaseLayer key={mapLayer} layer={mapLayer} />
       <MapResizeHandler />
       <MapCamera {...props} />
@@ -180,7 +243,27 @@ export default function MapClient(props: MapClientProps) {
       )}
       {userPosition && <Marker position={userPosition} icon={userIcon} title="Vị trí của bạn" zIndexOffset={1000}><Tooltip>Vị trí của bạn</Tooltip></Marker>}
       {locations.map(place => (
-        <Marker key={place.id} position={[place.lat, place.lng]} title={place.name} alt={place.name} icon={createPlaceIcon(place, selectedId === place.id || routeDestination?.id === place.id)} zIndexOffset={selectedId === place.id ? 500 : 0} eventHandlers={{ click: () => onSelect(place.id) }} />
+        <Marker
+          key={place.id}
+          position={[place.lat, place.lng]}
+          title={place.name}
+          alt={place.name}
+          draggable={Boolean(interactivePick && onLocationPick && selectedId === place.id)}
+          icon={createPlaceIcon(place, selectedId === place.id || routeDestination?.id === place.id)}
+          zIndexOffset={selectedId === place.id ? 500 : 0}
+          eventHandlers={{
+            click: () => onSelect(place.id),
+            dragend: (e) => {
+              if (interactivePick && onLocationPick) {
+                const pos = (e.target as L.Marker).getLatLng();
+                onLocationPick(
+                  Number(pos.lat.toFixed(6)),
+                  Number(pos.lng.toFixed(6)),
+                );
+              }
+            },
+          }}
+        />
       ))}
       {routeDestination && !locations.some(place => place.id === routeDestination.id) && (
         <Marker position={[routeDestination.lat, routeDestination.lng]} title={routeDestination.name} icon={createPlaceIcon(routeDestination, true)}><Tooltip>Điểm đến: {routeDestination.name}</Tooltip></Marker>

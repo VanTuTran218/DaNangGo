@@ -280,7 +280,7 @@ export async function listAdminPlaces(params: {
       priceText,
       status: (row.status === 'ACTIVE' ? 'APPROVED' : row.status) as any,
       createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
-      rating: Number(row.avg_rating) || 5.0,
+      rating: Number(row.avg_rating) || 0,
       reviewCount: Number(row.review_count) || 0,
       imageUrl: row.image_url || (cat === 'luutru' 
         ? 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=600&q=80'

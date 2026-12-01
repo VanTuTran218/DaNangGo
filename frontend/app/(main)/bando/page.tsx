@@ -211,8 +211,14 @@ function MapPopup({
         <h3 className="font-semibold text-[#FFFDF5] text-sm leading-snug mb-1.5">{loc.name}</h3>
         <div className="flex items-center gap-1.5 mb-1.5">
           <Star size={12} className="fill-[#E87B39] text-[#E87B39]" />
-          <span className="text-xs font-semibold text-[#FFFDF5]">{loc.rating}</span>
-          <span className="text-[11px] text-[#94B0B3]">({loc.reviews.toLocaleString('vi-VN')} đánh giá)</span>
+          {loc.reviews > 0 ? (
+            <>
+              <span className="text-xs font-semibold text-[#FFFDF5]">{loc.rating.toFixed(1)}</span>
+              <span className="text-[11px] text-[#94B0B3]">({loc.reviews.toLocaleString('vi-VN')} đánh giá)</span>
+            </>
+          ) : (
+            <span className="text-[11px] text-[#94B0B3]">Chưa có đánh giá</span>
+          )}
         </div>
         <div className="flex items-center gap-1.5 text-[11px] text-[#CBD9DA]/80 mb-3">
           <MapPin size={11} className="text-[#2DD4BF] shrink-0" />
@@ -330,7 +336,9 @@ function LocationItem({
           <div className="flex items-center gap-1.5 min-w-0">
             <span className={`w-1.5 h-1.5 rounded-full ${meta.dot} flex-shrink-0`} />
             <Star size={10} className="fill-[#E87B39] text-[#E87B39] flex-shrink-0" />
-            <span className="text-[11px] font-semibold text-[#FFFDF5]">{loc.rating}</span>
+            <span className="text-[11px] font-semibold text-[#FFFDF5]">
+              {loc.reviews > 0 ? loc.rating.toFixed(1) : 'Chưa có'}
+            </span>
           </div>
           <span className="shrink-0 whitespace-nowrap text-[11px] font-mono font-semibold text-[#E6D9B7] bg-[#0B222E]/95 border border-[#E6D9B7]/20 px-1.5 py-0.5 rounded-md">
             {loc.distance}

@@ -12,7 +12,7 @@ import { useState, Suspense, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence, LayoutGroup } from 'framer-motion';
-import { ArrowLeft, Shield } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import AuthHeroPanel from './AuthHeroPanel';
 import LoginForm from './LoginForm';
 import RegisterForm from './RegisterForm';
@@ -86,17 +86,7 @@ function AuthCardContent({ initialTab, redirectTo }: AuthCardProps) {
   };
 
   return (
-    <AuthCardFrame
-      footer={
-        <Link
-          href="/admin/login"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#94B0B3] hover:text-[#E6D9B7] transition-colors"
-        >
-          <Shield className="w-3.5 h-3.5" />
-          <span>Đăng nhập quản trị</span>
-        </Link>
-      }
-    >
+    <AuthCardFrame>
       {/* ── NÚT VỀ TRANG CHỦ (FROSTED DARK GLASS PILL) ── */}
       <Link
         href="/"

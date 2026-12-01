@@ -36,6 +36,10 @@ router.put('/profile', async (req: Request, res: Response) => {
     const userId = res.locals.authUserId as number;
     const { businessName, serviceType, taxCode, address, phone } = req.body;
 
+    if (serviceType !== undefined && serviceType !== 'STAY' && serviceType !== 'TABLE') {
+      return badRequest(res, 'Loại dịch vụ chỉ hỗ trợ Lưu trú (STAY) hoặc Ẩm thực (TABLE).');
+    }
+
     if (phone !== undefined && phone !== null && String(phone).trim() !== '') {
       const cleanedPhone = String(phone).trim().replace(/\s+/g, '');
       if (!/^\d{10}$/.test(cleanedPhone)) {

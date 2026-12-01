@@ -140,8 +140,8 @@ const POPULAR_CARDS = [
     title: "Bãi biển Mỹ Khê",
     category: "Bãi biển",
     location: "Đà Nẵng",
-    rating: 4.9,
-    reviews: 2341,
+    rating: 0,
+    reviews: 0,
     price: "Miễn phí",
     img: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=1600&q=90&auto=format&fit=crop",
     badge: "🔥 Hot",
@@ -152,8 +152,8 @@ const POPULAR_CARDS = [
     title: "Bánh Xèo Tôm Nhảy Chị Bảo",
     category: "Ẩm thực",
     location: "Đà Nẵng",
-    rating: 4.8,
-    reviews: 1893,
+    rating: 0,
+    reviews: 0,
     price: "40.000₫",
     img: "https://images.unsplash.com/photo-1569050467447-ce54b3bbc37d?w=1600&q=90&auto=format&fit=crop",
     badge: "🍜 Đặc sản",
@@ -164,8 +164,8 @@ const POPULAR_CARDS = [
     title: "Cầu Rồng Phun Lửa & Phun Nước",
     category: "Điểm tham quan",
     location: "Đà Nẵng",
-    rating: 4.9,
-    reviews: 3102,
+    rating: 0,
+    reviews: 0,
     price: "Miễn phí",
     img: "https://images.unsplash.com/photo-1701396173275-835886dd72ce?w=1600&q=90&auto=format&fit=crop",
     badge: "🏆 Nổi bật",
@@ -176,8 +176,8 @@ const POPULAR_CARDS = [
     title: "Bà Nà Hills & Cầu Vàng",
     category: "Điểm tham quan",
     location: "Đà Nẵng",
-    rating: 4.8,
-    reviews: 1204,
+    rating: 0,
+    reviews: 0,
     price: "từ 750.000₫",
     img: "https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?w=1600&q=90&auto=format&fit=crop",
     badge: "⭐ Top 1",
@@ -415,8 +415,8 @@ export default function HomePage() {
             location: p.district_name
               ? `${p.district_name}, Đà Nẵng`
               : p.address || "Đà Nẵng",
-            rating: p.avg_rating || 4.8,
-            reviews: p.review_count || 120,
+            rating: Number((p.avg_rating ?? 0).toFixed(1)),
+            reviews: p.review_count ?? 0,
             price: formatPriceRange(p.price_min, p.price_max, p.ticket_price),
             img: upgradeHiResImage(
               p.cover_image,
@@ -427,12 +427,7 @@ export default function HomePage() {
             badgeColor: "bg-teal-600",
           }));
 
-          const liveIds = new Set(liveCards.map((c) => c.id));
-          const merged = [
-            ...liveCards,
-            ...POPULAR_CARDS.filter((c) => !liveIds.has(c.id)),
-          ].slice(0, 4);
-          setPopularCards(merged);
+          setPopularCards(liveCards);
         }
       } catch {
         // Fallback POPULAR_CARDS
@@ -1580,12 +1575,20 @@ function PopularCard({
           >
             <div className="flex items-baseline gap-1.5">
               <span className="text-[#E87B39] text-xs sm:text-sm">★</span>
-              <span className="text-xs sm:text-[13px] font-semibold text-[#FFFDF5]">
-                {card.rating}
-              </span>
-              <span className="text-xs text-[#CBD9DA]/75">
-                ({card.reviews.toLocaleString("en-US")})
-              </span>
+              {card.reviews > 0 ? (
+                <>
+                  <span className="text-xs sm:text-[13px] font-semibold text-[#FFFDF5]">
+                    {card.rating.toFixed(1)}
+                  </span>
+                  <span className="text-xs text-[#CBD9DA]/75">
+                    ({card.reviews.toLocaleString("vi-VN")})
+                  </span>
+                </>
+              ) : (
+                <span className="text-xs text-[#CBD9DA]/75">
+                  Chưa có đánh giá
+                </span>
+              )}
             </div>
             <span className="text-xs sm:text-[13.5px] font-semibold text-[#F2DFB4] group-hover:text-[#FFFDF5] transition-colors shrink-0">
               {card.price}

@@ -642,10 +642,18 @@ function FoodCard({
             {/* Rating */}
             <div className="flex items-center gap-1.5 text-xs mb-2.5">
               <Star size={12} className="fill-[#E87B39] text-[#E87B39]" />
-              <strong className="text-[#FFFDF5]">{place.rating}</strong>
-              <span className="text-[#CBD9DA]/70">
-                ({place.reviews.toLocaleString("vi-VN")} đánh giá)
-              </span>
+              {place.reviews > 0 ? (
+                <>
+                  <strong className="text-[#FFFDF5]">
+                    {place.rating.toFixed(1)}
+                  </strong>
+                  <span className="text-[#CBD9DA]/70">
+                    ({place.reviews.toLocaleString("vi-VN")} đánh giá)
+                  </span>
+                </>
+              ) : (
+                <span className="text-[#CBD9DA]/70">Chưa có đánh giá</span>
+              )}
             </div>
 
             <p className="text-xs text-[#BFD1D3]/78 line-clamp-2 leading-relaxed mb-4">
@@ -725,7 +733,7 @@ function AmThucContent() {
   const reducedMotion = Boolean(useReducedMotion());
 
   const [foodPlaces, setFoodPlaces] =
-    useState<CulinaryPlaceItem[]>(FOOD_PLACES);
+    useState<CulinaryPlaceItem[]>([]);
   const [savedPlaces, setSavedPlaces] = useState<Set<number>>(new Set());
   const [searchQuery, setSearchQuery] = useState(urlQ);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
@@ -735,7 +743,7 @@ function AmThucContent() {
   const [sortBy, setSortBy] = useState<string>("recommended");
   const [viewMode, setViewMode] = useState<"cards" | "menu">("cards");
   const [currentPage, setCurrentPage] = useState(1);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [nearMe, setNearMe] = useState(false);
   const [onlyOpenNow, setOnlyOpenNow] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -818,17 +826,18 @@ function AmThucContent() {
             name: item.name,
             badge:
               item.promo_label ||
-              (item.avg_rating >= 4.7
+              ((item.review_count ?? 0) > 0 && (item.avg_rating ?? 0) >= 4.7
                 ? "Đặc sản nổi bật"
                 : "Món ngon Đà Nẵng"),
             badgeColor: CAT_TINT[item.category_name || ""] || "bg-teal-500",
-            badgePulse: item.avg_rating >= 4.8,
+            badgePulse:
+              (item.review_count ?? 0) > 0 && (item.avg_rating ?? 0) >= 4.8,
             category: item.category_name || "Món ngon",
             location: item.district_name
               ? `${item.district_name}, Đà Nẵng`
               : item.address || "Đà Nẵng",
-            rating: Number((item.avg_rating || 4.7).toFixed(1)),
-            reviews: item.review_count || 120,
+            rating: Number((item.avg_rating ?? 0).toFixed(1)),
+            reviews: item.review_count ?? 0,
             priceRange: formatPriceRange(item.price_min, item.price_max),
             priceNote: "/món",
             openNow: item.is_open,
@@ -847,6 +856,15 @@ function AmThucContent() {
         }
       } catch (err) {
         console.warn("API /api/places chưa kết nối, dùng dữ liệu fallback:", err);
+        if (isMounted) {
+          setFoodPlaces(
+            FOOD_PLACES.map((p) => ({ ...p, rating: 0, reviews: 0 }))
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
       }
     }
     fetchLiveRestaurants();
@@ -1280,7 +1298,9 @@ function AmThucContent() {
                                     size={11.5}
                                     className="fill-[#E87B39] text-[#E87B39]"
                                   />{" "}
-                                  {item.rating}
+                                  {item.reviews > 0
+                                    ? item.rating.toFixed(1)
+                                    : "Chưa có đánh giá"}
                                 </span>
                                 <span className="text-[#7FD1C8] font-medium">
                                   {item.priceRange}

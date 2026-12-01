@@ -193,7 +193,7 @@ export default function LuuTruPage() {
   >("recommended");
   const [viewMode, setViewMode] = useState<"gallery" | "index">("gallery");
   const [currentPage, setCurrentPage] = useState(1);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [liveHotels, setLiveHotels] = useState<HotelData[]>([]);
   const [hasLoadedLive, setHasLoadedLive] = useState(false);
 
@@ -336,11 +336,12 @@ export default function LuuTruPage() {
                     : item.accommodation_type === "APARTMENT"
                       ? "bg-orange-500"
                       : "bg-blue-500",
-            badgePulse: (item.avg_rating ?? 0) >= 4.8,
+            badgePulse:
+              (item.review_count ?? 0) > 0 && (item.avg_rating ?? 0) >= 4.8,
             location: item.district_name
               ? item.district_name + ", Đà Nẵng"
               : item.address || "Đà Nẵng",
-            rating: Number((item.avg_rating ?? 4.5).toFixed(1)),
+            rating: Number((item.avg_rating ?? 0).toFixed(1)),
             reviews: item.review_count ?? 0,
             pricePerNight: priceMin,
             originalPrice: origPrice,
@@ -480,7 +481,11 @@ export default function LuuTruPage() {
       return true;
     };
 
-    const extraStaticHotels = HOTELS.filter(
+    const extraStaticHotels = HOTELS.map((h) => ({
+      ...h,
+      rating: 0,
+      reviews: 0,
+    })).filter(
       (h) =>
         !liveNameSet.has(h.name.trim().toLowerCase()) && matchStaticHotel(h)
     );
@@ -1226,7 +1231,9 @@ export default function LuuTruPage() {
                                 {item.pricePerNight.toLocaleString("vi-VN")}đ
                               </span>
                               <span className="inline-flex items-center gap-0.5 text-[11px] text-[#F6B27B]">
-                                ★ {item.rating}
+                                {item.reviews > 0
+                                  ? `★ ${item.rating.toFixed(1)}`
+                                  : "Chưa có đánh giá"}
                               </span>
                             </div>
                           </div>

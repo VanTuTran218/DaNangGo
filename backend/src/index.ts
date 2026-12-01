@@ -11,6 +11,7 @@ import placesRouter from './modules/places/places.routes';
 import adminPartnersRouter from './modules/admin/partners.routes';
 import { adminPlacesRouter } from './modules/admin/admin.routes';
 import { adminReviewsRouter, userReviewsRouter } from './modules/reviews/reviews.routes';
+import { ensureReviewsSchema, syncAllPlaceReviewSummaries } from './modules/reviews/reviews.repository';
 import accommodationsRouter from './modules/accommodations/accommodations.routes';
 import travelRouter from './modules/routes/travel.routes';
 import adminContentRouter from './modules/admin/admin-content.routes';
@@ -128,6 +129,18 @@ async function startServer() {
   try {
     // Kết nối database trước khi lắng nghe request
     await connectDB();
+    await ensureReviewsSchema().catch((err) => {
+      console.warn('[Reviews] Khởi tạo schema đánh giá cảnh báo:', (err as Error)?.message);
+    });
+    await syncAllPlaceReviewSummaries()
+      .then((synced) => {
+        if (synced > 0) {
+          console.log(`⭐ Đã đồng bộ avg_rating & review_count từ đánh giá thực tế cho ${synced} địa điểm.`);
+        }
+      })
+      .catch((err) => {
+        console.warn('[Reviews] Đồng bộ điểm đánh giá cảnh báo:', (err as Error)?.message);
+      });
     await ensureEventsSchemaAndSeed().catch((err) => {
       console.warn('[Events] Khởi tạo schema sự kiện cảnh báo:', (err as Error)?.message);
     });

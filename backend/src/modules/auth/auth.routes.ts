@@ -33,7 +33,7 @@ const passwordRule = z.string()
 
 const partnerSchema = z.object({
   businessName: z.string().trim().min(2, 'Vui lòng nhập tên doanh nghiệp/cơ sở.').max(75, 'Tên doanh nghiệp tối đa 75 ký tự.'),
-  serviceType: z.enum(['STAY', 'TABLE', 'TICKET'], { error: 'Loại dịch vụ không hợp lệ.' }),
+  serviceType: z.enum(['STAY', 'TABLE'], { error: 'Loại dịch vụ chỉ hỗ trợ Lưu trú hoặc Ẩm thực.' }),
   taxCode: z.string().trim().max(20, 'Mã số thuế tối đa 20 ký tự.').optional(),
   address: z.string().trim().max(125, 'Địa chỉ tối đa 125 ký tự.').optional(),
 });

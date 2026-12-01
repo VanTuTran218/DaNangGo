@@ -37,7 +37,7 @@ export interface RegisterPayload {
   agreedToTerms: boolean;
   partner?: {
     businessName: string;
-    serviceType: 'STAY' | 'TABLE' | 'TICKET';
+    serviceType: 'STAY' | 'TABLE';
     taxCode?: string;
     address?: string;
   };

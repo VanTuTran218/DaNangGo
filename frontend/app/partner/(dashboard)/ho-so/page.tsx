@@ -22,7 +22,7 @@ import {
 export default function PartnerProfilePage() {
   const { data: profile, loading, error, reload } = useAsyncData(getPartnerProfile);
   const [businessName, setBusinessName] = useState('');
-  const [serviceType, setServiceType] = useState<'STAY' | 'TABLE' | 'TICKET'>('STAY');
+  const [serviceType, setServiceType] = useState<'STAY' | 'TABLE'>('STAY');
   const [taxCode, setTaxCode] = useState('');
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
@@ -34,7 +34,7 @@ export default function PartnerProfilePage() {
   useEffect(() => {
     if (profile) {
       setBusinessName(profile.businessName);
-      setServiceType(profile.serviceType);
+      setServiceType(profile.serviceType === 'STAY' ? 'STAY' : 'TABLE');
       setTaxCode(profile.taxCode);
       setAddress(profile.address);
       setPhone(profile.phone);
@@ -203,9 +203,7 @@ export default function PartnerProfilePage() {
                     •{' '}
                     {profile.serviceType === 'STAY'
                       ? 'Lưu trú & Khách sạn'
-                      : profile.serviceType === 'TABLE'
-                      ? 'Nhà hàng & Ẩm thực'
-                      : 'Vé & Tour tham quan'}
+                      : 'Nhà hàng & Ẩm thực'}
                   </span>
                 </div>
               </div>
@@ -265,12 +263,11 @@ export default function PartnerProfilePage() {
                   <select
                     id="partner-service-type"
                     value={serviceType}
-                    onChange={(e) => setServiceType(e.target.value as any)}
+                    onChange={(e) => setServiceType(e.target.value as 'STAY' | 'TABLE')}
                     className="w-full h-11 pl-10 pr-4 text-sm text-[#14233B] bg-[#F6FAFA]/60 border border-[#E2ECEC] rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#14B8A6]/25 focus:border-[#14B8A6] transition-all font-medium"
                   >
                     <option value="STAY">Khách sạn / Lưu trú (STAY)</option>
                     <option value="TABLE">Nhà hàng / Ẩm thực (TABLE)</option>
-                    <option value="TICKET">Vé & Tour tham quan (TICKET)</option>
                   </select>
                 </div>
               </div>

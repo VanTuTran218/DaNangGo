@@ -162,10 +162,18 @@ export default function SanctuarySpotlightShowcase({
                   size={12.5}
                   className="fill-[#E87B39] text-[#E87B39]"
                 />
-                <strong className="text-[#FFFDF5]">{current.rating}</strong>
-                <span className="text-[#CBD9DA]/75">
-                  ({current.reviews.toLocaleString("vi-VN")} đánh giá)
-                </span>
+                {current.reviews > 0 ? (
+                  <>
+                    <strong className="text-[#FFFDF5]">
+                      {current.rating.toFixed(1)}
+                    </strong>
+                    <span className="text-[#CBD9DA]/75">
+                      ({current.reviews.toLocaleString("vi-VN")} đánh giá)
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-[#CBD9DA]/75">Chưa có đánh giá</span>
+                )}
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#06151C]/80 backdrop-blur-md border border-[#E6D9B7]/25 px-3 py-1.5">
                 <MapPin size={12.5} className="text-[#C9B580]" />

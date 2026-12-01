@@ -234,10 +234,18 @@ export default function HotelCard({ hotel, index }: HotelCardProps) {
               </span>
               <span className="inline-flex items-center gap-1 shrink-0">
                 <Star size={12} className="fill-[#E87B39] text-[#E87B39]" />
-                <strong className="text-[#FFFDF5]">{hotel.rating}</strong>
-                <span className="text-[#CBD9DA]/65">
-                  ({hotel.reviews.toLocaleString("vi-VN")})
-                </span>
+                {hotel.reviews > 0 ? (
+                  <>
+                    <strong className="text-[#FFFDF5]">
+                      {hotel.rating.toFixed(1)}
+                    </strong>
+                    <span className="text-[#CBD9DA]/65">
+                      ({hotel.reviews.toLocaleString("vi-VN")})
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-[#CBD9DA]/65">Chưa có đánh giá</span>
+                )}
               </span>
             </div>
 

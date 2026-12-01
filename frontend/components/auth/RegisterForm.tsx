@@ -10,7 +10,6 @@ import {
   Compass,
   BedDouble,
   UtensilsCrossed,
-  Ticket,
   Check,
   AlertCircle,
   Sparkles,
@@ -26,10 +25,9 @@ interface RegisterFormProps {
   redirectTo: string;
 }
 
-const SERVICE_OPTIONS: { value: 'STAY' | 'TABLE' | 'TICKET'; label: string; icon: typeof BedDouble }[] = [
+const SERVICE_OPTIONS: { value: 'STAY' | 'TABLE'; label: string; icon: typeof BedDouble }[] = [
   { value: 'STAY', label: 'Lưu trú', icon: BedDouble },
   { value: 'TABLE', label: 'Ẩm thực', icon: UtensilsCrossed },
-  { value: 'TICKET', label: 'Vé tham quan', icon: Ticket },
 ];
 
 export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
@@ -38,7 +36,7 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
   const [phone, setPhone] = useState('');
   const [role, setRole] = useState<'USER' | 'PARTNER'>('USER');
   const [businessName, setBusinessName] = useState('');
-  const [serviceType, setServiceType] = useState<'STAY' | 'TABLE' | 'TICKET'>('STAY');
+  const [serviceType, setServiceType] = useState<'STAY' | 'TABLE'>('STAY');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [agreedToTerms, setAgreedToTerms] = useState(false);
@@ -357,7 +355,7 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
                   <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[#E6D9B7]">
                     Loại dịch vụ <span className="text-[#E87B39]">*</span>
                   </span>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-2 gap-2">
                     {SERVICE_OPTIONS.map((svc) => {
                       const active = serviceType === svc.value;
                       const Icon = svc.icon;

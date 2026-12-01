@@ -240,7 +240,7 @@ export async function register(input: {
   password: string;
   partner?: {
     businessName: string;
-    serviceType: 'STAY' | 'TABLE' | 'TICKET';
+    serviceType: 'STAY' | 'TABLE';
     taxCode?: string | undefined;
     address?: string | undefined;
   } | undefined;

@@ -128,7 +128,7 @@ export async function createReview(
     const wait = parts.join(" ") || "ít phút";
     throw new ReviewError(
       429,
-      `Bạn cần chờ đủ 7 ngày kể từ lần đánh giá trước để gửi tiếp. Còn khoảng ${wait}.`,
+      `Bạn cần chờ đủ 24 giờ kể từ lần đánh giá trước để gửi tiếp. Còn khoảng ${wait}.`,
     );
   }
   return { review_id: result.reviewId };

@@ -869,7 +869,7 @@ export default function CreateItineraryPage() {
                     </div>
                     <div className="min-w-0">
                       <div className="flex text-sm font-bold text-[#FFFDF5] tabular-nums">
-                        <AnimatedCounter to={costs?.transport ?? 0} />
+                        <AnimatedCounter to={costs?.transport ?? 0} formatLocale="vi-VN" />
                       </div>
                       <div className="truncate text-[10.5px] text-[#8FB0BA]">
                         Đi lại dự kiến (đ)

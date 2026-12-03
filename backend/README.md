@@ -1,5 +1,21 @@
 # DaNangGo Backend
 
+## Lưu ảnh tải lên
+
+Ảnh đại diện và ảnh nội dung được lưu dưới dạng `VARBINARY(MAX)` trong
+`dbo.uploaded_images`. URL `/uploads/avatars/:filename` và
+`/uploads/media/:filename` được API đọc từ SQL Server; backend không ghi file
+upload xuống ổ đĩa. Các cột URL của người dùng, địa điểm, món ăn và sự kiện
+tiếp tục tham chiếu các URL này. Ảnh đánh giá vẫn nằm trong `dbo.review_images`.
+
+Backend khởi tạo bảng trước khi mở cổng HTTP. Có thể chạy trước migration
+`database/migrations/022_uploaded_images.sql` nếu tài khoản ứng dụng không có
+quyền tạo bảng. Ảnh đại diện/nội dung vẫn được đọc công khai như trước;
+endpoint upload yêu cầu đăng nhập, giới hạn JPG/PNG/WEBP và 5 MB mỗi ảnh.
+
+Kiểm tra tích hợp với SQL Server đã cấu hình: `npx tsx tests/images-storage.integration.ts`.
+Kiểm tra tạo ảnh thử và tự xóa chúng khi kết thúc.
+
 ## Yêu cầu
 - Node.js 18+
 - SQL Server Express (localhost\SQLEXPRESS)

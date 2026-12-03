@@ -13,7 +13,6 @@ import {
   Gift,
   MailCheck,
   Eye,
-  ExternalLink,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -293,7 +292,7 @@ export default function SurveyThankYou({
             </div>
           )}
 
-          {/* Nút Xem bản gốc Thư Tri Ân Email ngay trên trình duyệt hoặc qua hộp thư Ethereal */}
+          {/* Xem nội dung thư tri ân ngay trên trình duyệt. */}
           <div className="pt-1 flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -306,17 +305,6 @@ export default function SurveyThankYou({
                 ? "Đang tải thư..."
                 : "Xem toàn bộ Thư Tri Ân Email"}
             </button>
-            {appreciation.previewUrl && (
-              <a
-                href={appreciation.previewUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="px-3.5 py-2 rounded-xl bg-white border border-teal-300 text-teal-800 hover:bg-teal-50 font-bold text-xs flex items-center gap-1.5"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                Mở trong hộp thư Webmail thử nghiệm
-              </a>
-            )}
           </div>
         </motion.div>
       )}

@@ -213,7 +213,6 @@ export interface SurveyAppreciationInfo {
   originLabel?: string | null;
   stayDurationLabel?: string | null;
   issuedAt?: string;
-  previewUrl?: string;
 }
 
 export interface SurveyCertificateDetail {

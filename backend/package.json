@@ -1,7 +1,7 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "description": "- `src/config/`: Chứa các cấu hình chung (kết nối DB, biến môi trường, logger).\r - `src/middleware/`: Các middleware dùng chung (auth, error handler, rate limit).\r - `src/modules/`: Phân chia code theo từng domain nghiệp vụ (chức năng).\r - `src/utils/`: Các hàm tiện ích dùng chung (format ngày tháng, mã hóa, xử lý chuỗi).\r - `tests/`: Chứa code kiểm thử (unit test, integration test).\r - `uploads/`: Thư mục lưu trữ tạm các tệp tải lên (cần được đưa vào `.gitignore`).",
+  "description": "- `src/config/`: Chứa các cấu hình chung (kết nối DB, biến môi trường, logger).\r - `src/middleware/`: Các middleware dùng chung (auth, error handler, rate limit).\r - `src/modules/`: Phân chia code theo từng domain nghiệp vụ (chức năng).\r - `src/utils/`: Các hàm tiện ích dùng chung (format ngày tháng, mã hóa, xử lý chuỗi).\r - `tests/`: Chứa code kiểm thử (unit test, integration test).",
   "main": "index.js",
   "directories": {
     "test": "tests"

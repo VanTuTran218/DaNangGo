@@ -1,12 +1,8 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
-import path from 'node:path';
+import { saveUploadedImage } from './images.repository';
 import express, { Router, type RequestHandler } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.middleware';
-import { detectReviewImageMime } from '../reviews/reviews.upload';
 
 const maxMediaBytes = 5 * 1024 * 1024;
-const mediaDirectory = path.resolve(process.cwd(), 'uploads', 'media');
 
 const parseRawMedia = express.raw({
   type: ['image/jpeg', 'image/png', 'image/webp'],
@@ -29,16 +25,7 @@ const parseMediaUpload: RequestHandler = (req, res, next) => {
 };
 
 export async function saveMediaImage(data: Buffer): Promise<string> {
-  if (data.length === 0 || data.length > maxMediaBytes) {
-    throw new Error('Ảnh phải có dung lượng từ 1 byte đến 5 MB.');
-  }
-  const mime = detectReviewImageMime(data);
-  if (!mime) throw new Error('Ảnh phải là định dạng JPG, PNG hoặc WEBP hợp lệ.');
-  const extension = mime === 'image/jpeg' ? 'jpg' : mime === 'image/png' ? 'png' : 'webp';
-  const filename = `${randomUUID()}.${extension}`;
-  await mkdir(mediaDirectory, { recursive: true });
-  await writeFile(path.join(mediaDirectory, filename), data, { flag: 'wx' });
-  return `/uploads/media/${filename}`;
+  return saveUploadedImage('media', data);
 }
 
 const uploadsRouter = Router();

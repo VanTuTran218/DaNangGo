@@ -3,7 +3,5 @@ frontend/.next
 frontend/.env*
 frontend/*.tsbuildinfo
 backend/node_modules
-backend/uploads/*
-!backend/uploads/.gitkeep
 database/**/*.sqlite
 .DS_Store

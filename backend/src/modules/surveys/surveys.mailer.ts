@@ -19,7 +19,6 @@ export interface SurveyAppreciationResult {
   originLabel?: string | null;
   stayDurationLabel?: string | null;
   issuedAt?: string;
-  previewUrl?: string;
 }
 
 export interface SurveyCertificateDetail {
@@ -90,18 +89,17 @@ async function sendEmailSafe(params: {
   tag: string;
 }): Promise<{
   status: "SENT" | "DEV_LOGGED" | "FAILED";
-  previewUrl?: string;
 }> {
   const user = process.env.MAIL_USER;
   const pass = process.env.MAIL_APP_PASSWORD;
   const fromName = process.env.MAIL_FROM_NAME || "DaNangGo";
 
-  // Trong môi trường test tự động hoặc chưa cấu hình SMTP -> ghi nhận DEV_LOGGED an toàn
-  if (
-    process.env.SURVEY_MAIL_DRY_RUN === "1" ||
-    (!user || !pass)
-  ) {
+  if (process.env.SURVEY_MAIL_DRY_RUN === "1") {
     return { status: "DEV_LOGGED" };
+  }
+  if (!user || !pass) {
+    console.warn(`[SurveyMailer:${params.tag}] Chưa cấu hình Gmail SMTP.`);
+    return { status: "FAILED" };
   }
 
   try {
@@ -119,37 +117,10 @@ async function sendEmailSafe(params: {
     return { status: "SENT" };
   } catch (err) {
     console.warn(
-      `[SurveyMailer:${params.tag}] Gmail SMTP chạm hạn mức hoặc lỗi, thử tạo hộp thư xem trước Ethereal:`,
+      `[SurveyMailer:${params.tag}] Gmail SMTP gửi thất bại:`,
       (err as Error)?.message,
     );
-    if (process.env.NODE_ENV !== "production") {
-      try {
-        const testAccount = await nodemailer.createTestAccount();
-        const fallbackTransporter = nodemailer.createTransport({
-          host: testAccount.smtp.host,
-          port: testAccount.smtp.port,
-          secure: testAccount.smtp.secure,
-          auth: { user: testAccount.user, pass: testAccount.pass },
-        });
-        const info = await fallbackTransporter.sendMail({
-          from: `"${fromName}" <${testAccount.user}>`,
-          to: params.to,
-          subject: params.subject,
-          html: params.html,
-          text: params.text,
-        });
-        const url = nodemailer.getTestMessageUrl(info);
-        if (typeof url === "string" && url) {
-          console.info(`[SurveyMailer:${params.tag}] Ethereal Preview URL: ${url}`);
-          return { status: "DEV_LOGGED", previewUrl: url };
-        }
-      } catch {
-        // Bỏ qua nếu không kết nối được Ethereal
-      }
-    }
-    return {
-      status: process.env.NODE_ENV === "production" ? "FAILED" : "DEV_LOGGED",
-    };
+    return { status: "FAILED" };
   }
 }
 
@@ -287,7 +258,6 @@ export async function issueAndSendSurveyAppreciation(
 
     let deliveryStatus: "SENT" | "DEV_LOGGED" | "SKIPPED_COOLDOWN" | "FAILED" =
       "SKIPPED_COOLDOWN";
-    let previewUrl: string | undefined;
 
     if (!withinCooldown) {
       const emailContent = buildSurveyAppreciationEmail({
@@ -308,7 +278,6 @@ export async function issueAndSendSurveyAppreciation(
         tag: "Appreciation",
       });
       deliveryStatus = sendResult.status;
-      previewUrl = sendResult.previewUrl;
     }
 
     const inserted = await pool
@@ -351,7 +320,6 @@ export async function issueAndSendSurveyAppreciation(
       issuedAt: new Date(
         inserted.recordset[0]?.created_at ?? Date.now(),
       ).toISOString(),
-      ...(previewUrl ? { previewUrl } : {}),
     };
   } catch (err) {
     console.warn(

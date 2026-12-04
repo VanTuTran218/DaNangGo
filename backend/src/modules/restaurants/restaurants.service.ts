@@ -47,8 +47,13 @@ export const createRestaurant = async (
   }
 
   // 4. Ghi vào DB (transaction)
+  // Partner tạo mới chỉ được phép ở trạng thái PENDING (chờ Admin duyệt) hoặc HIDDEN (lưu nháp), không được tự ACTIVE
+  const normalizedData: CreateRestaurantDto = { ...data };
+  if (user.role !== 'ADMIN') {
+    normalizedData.status = data.status === 'HIDDEN' ? 'HIDDEN' : 'PENDING';
+  }
   const partner_id = user.role === 'ADMIN' && body['partner_id'] ? Number(body['partner_id']) : (user.partner_id ?? null);
-  const restaurant = await createRestaurantTx(data, partner_id);
+  const restaurant = await createRestaurantTx(normalizedData, partner_id);
   return attachIsOpen(restaurant);
 };
 
@@ -126,7 +131,13 @@ export const updateRestaurant = async (
     if (!cuisineOk) throw { status: 400, message: 'cuisine_id không tồn tại trong hệ thống' };
   }
 
-  await updateRestaurantTx(place_id, body as unknown as UpdateRestaurantDto);
+  // Không cho Partner tự kích hoạt quán đang PENDING thông qua API cập nhật thông tin
+  const updateBody = { ...body } as Record<string, unknown>;
+  if (user.role !== 'ADMIN' && restaurant.status === 'PENDING' && updateBody['status'] === 'ACTIVE') {
+    updateBody['status'] = 'PENDING';
+  }
+
+  await updateRestaurantTx(place_id, updateBody as unknown as UpdateRestaurantDto);
 
   // Trả về bản ghi đã cập nhật
   const updated = await findRestaurantById(place_id);

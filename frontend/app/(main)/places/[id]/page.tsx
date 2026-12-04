@@ -464,12 +464,13 @@ export default function PlaceDetailPage() {
 
               {place.opening_hours && place.opening_hours.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm">
-                  {place.opening_hours.map((h) => {
-                    const isToday = getVietnamDayOfWeek() === h.day_of_week;
+                  {[2, 3, 4, 5, 6, 7, 1].map((dayNum) => {
+                    const h = place.opening_hours.find((item) => item.day_of_week === dayNum);
+                    const isToday = getVietnamDayOfWeek() === dayNum;
 
                     return (
                       <div
-                        key={h.opening_id}
+                        key={dayNum}
                         className={`flex items-center justify-between px-4 py-3 rounded-[10px] transition-all ${
                           isToday
                             ? 'bg-[#FFF3E3] border border-[#E87B39]/60 font-semibold text-[#102832]'
@@ -477,23 +478,31 @@ export default function PlaceDetailPage() {
                         }`}
                       >
                         <span className="flex items-center gap-2">
-                          <span>{getDayOfWeekName(h.day_of_week)}</span>
+                          <span>{getDayOfWeekName(dayNum)}</span>
                           {isToday && (
                             <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-[#CB712D] text-white font-semibold uppercase tracking-wider">
                               Hôm nay
                             </span>
                           )}
                         </span>
-                        <span className="font-medium text-[#102832]">
-                          {h.open_time} – {h.close_time}
-                        </span>
+                        {h ? (
+                          <span className="font-medium text-[#102832]">
+                            {h.open_time} – {h.close_time}
+                          </span>
+                        ) : (
+                          <span className="font-medium text-rose-600">
+                            Tạm nghỉ
+                          </span>
+                        )}
                       </div>
                     );
                   })}
                 </div>
               ) : (
                 <p className="text-sm text-[#4E5E63]">
-                  Địa điểm mở cửa đón khách hàng ngày theo khung giờ tiêu chuẩn (08:00 – 22:00).
+                  {place.place_type === 'ACCOMMODATION'
+                    ? 'Cơ sở lưu trú mở cửa đón khách 24/7.'
+                    : 'Địa điểm mở cửa đón khách hàng ngày theo khung giờ tiêu chuẩn (08:00 – 22:00).'}
                 </p>
               )}
             </div>

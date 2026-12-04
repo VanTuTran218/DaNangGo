@@ -1,4 +1,6 @@
 import { Router } from "express";
+import { requireApprovedPartner } from "../../middleware/partner-approval.middleware";
+import { requireActiveSubscription } from "../../middleware/subscription.middleware";
 import { manageAuth, parseId, resolveActor } from "./accommodations.access";
 import {
   addRoom,
@@ -23,7 +25,7 @@ router.get("/mine", ...manageAuth, async (_req, res) => {
 });
 
 // POST /api/accommodations
-router.post("/", ...manageAuth, async (req, res) => {
+router.post("/", ...manageAuth, requireApprovedPartner, requireActiveSubscription, async (req, res) => {
   const actor = await resolveActor(res);
   const input = createSchema.parse(req.body);
   const placeId = await createAccommodation(actor, input);

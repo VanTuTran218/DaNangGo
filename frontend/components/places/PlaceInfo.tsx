@@ -85,7 +85,12 @@ export default function PlaceInfo({ place, onOpenMap }: PlaceInfoProps) {
               </span>
             </div>
             <p className="home-serif text-lg font-semibold text-[#102832]">
-              {place.today_hours || '08:00 – 22:00'}
+              {place.today_hours ||
+                (placeTypeStr === 'ACCOMMODATION'
+                  ? 'Mở cửa 24/7'
+                  : place.opening_hours && place.opening_hours.length > 0
+                    ? 'Tạm nghỉ hôm nay'
+                    : '08:00 – 22:00')}
             </p>
             <p className="text-xs text-[#4E5E63] mt-1">
               Theo múi giờ Việt Nam (UTC+7)

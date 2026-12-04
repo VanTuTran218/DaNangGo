@@ -1,5 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.middleware';
+import { requireApprovedPartner } from '../../middleware/partner-approval.middleware';
+import { requireActiveSubscription } from '../../middleware/subscription.middleware';
 import { getAccountAuthDetails, verifyAccessToken } from '../auth/auth.service';
 import reviewsRouter from '../reviews/reviews.routes';
 import * as controller from './places.controller';
@@ -78,6 +80,6 @@ router.put('/:id/status', requireAuth('USER'), controller.updateStatus);
  * POST /api/places
  * Tạo địa điểm mới (tương thích ngược với endpoint cũ)
  */
-router.post('/', requireAuth('USER'), requireRole('PARTNER', 'ADMIN'), controller.create);
+router.post('/', requireAuth('USER'), requireRole('PARTNER', 'ADMIN'), requireApprovedPartner, requireActiveSubscription, controller.create);
 
 export default router;

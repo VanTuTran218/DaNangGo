@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { Sparkles, Utensils } from 'lucide-react';
@@ -85,6 +86,8 @@ export const DEFAULT_TASTE_STYLE = {
 };
 
 export default function MenuCard({ item, index }: MenuCardProps) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const imgError = Boolean(item.image_url && failedUrl === item.image_url);
   // Xác định khẩu vị nổi bật đầu tiên để tạo placeholder gradient nếu thiếu ảnh
   const primaryTaste = item.tastes?.[0]?.name || 'Đặc sắc';
   const style = TASTE_CONFIG[primaryTaste] || DEFAULT_TASTE_STYLE;
@@ -102,12 +105,13 @@ export default function MenuCard({ item, index }: MenuCardProps) {
       <div className="flex gap-4 items-start">
         {/* Ảnh món ăn hoặc Placeholder Gradient theo khẩu vị */}
         <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden shrink-0 shadow-inner">
-          {item.image_url ? (
+          {item.image_url && !imgError ? (
             <Image
               src={item.image_url}
               alt={item.name}
               fill
-              quality={85}
+              unoptimized
+              onError={() => setFailedUrl(item.image_url ?? null)}
               className="object-cover group-hover:scale-[1.03] transition-transform duration-500 ease-out"
               sizes="(max-width: 640px) 96px, 112px"
             />

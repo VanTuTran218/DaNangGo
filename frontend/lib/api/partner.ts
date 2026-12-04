@@ -169,6 +169,13 @@ export async function getPartnerPlaceById(id: string): Promise<PartnerPlace | nu
           priceUnit: 'món',
           openHours: res.data.open_hours || '08:00 - 22:00',
           openDays: ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ Nhật'],
+          openingHours: Array.isArray(res.data.opening_hours)
+            ? res.data.opening_hours.map((h: any) => ({
+                dayOfWeek: Number(h.day_of_week),
+                openTime: String(h.open_time).slice(0, 5),
+                closeTime: String(h.close_time).slice(0, 5),
+              }))
+            : undefined,
           amenities: ['Wifi miễn phí', 'Điều hòa'],
           images: res.data.cover_image ? [res.data.cover_image] : [],
           lat: Number(res.data.latitude) || 16.0544,
@@ -261,6 +268,12 @@ export async function createPartnerPlace(
       cuisine_id: data.cuisineId,
       price_min: data.priceMin,
       price_max: data.priceMax,
+      open_hours: data.openHours,
+      opening_hours: data.openingHours?.map((h) => ({
+        day_of_week: h.dayOfWeek,
+        open_time: h.openTime,
+        close_time: h.closeTime,
+      })),
       images: data.images,
       partner_id: data.partnerId,
       status: data.status || (isSubmitForReview ? 'PENDING' : 'HIDDEN'),
@@ -332,6 +345,14 @@ export async function updatePartnerPlace(
       if (data.cuisineId !== undefined) payload.cuisine_id = data.cuisineId;
       if (data.priceMin !== undefined) payload.price_min = data.priceMin;
       if (data.priceMax !== undefined) payload.price_max = data.priceMax;
+      if (data.openHours !== undefined) payload.open_hours = data.openHours;
+      if (data.openingHours !== undefined) {
+        payload.opening_hours = data.openingHours.map((h) => ({
+          day_of_week: h.dayOfWeek,
+          open_time: h.openTime,
+          close_time: h.closeTime,
+        }));
+      }
       if (data.images !== undefined) payload.images = data.images;
       if (data.partnerId !== undefined) payload.partner_id = data.partnerId;
       if (data.status !== undefined) payload.status = data.status;

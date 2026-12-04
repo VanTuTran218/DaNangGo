@@ -12,6 +12,12 @@ export interface PartnerDashboardStats {
   avgRating: number;
 }
 
+export interface PartnerOpeningHour {
+  dayOfWeek: number; // 1 (Chủ Nhật) .. 7 (Thứ Bảy)
+  openTime: string;  // 'HH:mm'
+  closeTime: string; // 'HH:mm'
+}
+
 export interface PartnerPlace {
   id: string;
   placeId?: number;
@@ -28,6 +34,7 @@ export interface PartnerPlace {
   priceUnit?: string;
   openHours: string;
   openDays: string[];
+  openingHours?: PartnerOpeningHour[];
   amenities: string[];
   images: string[];
   lat: number;

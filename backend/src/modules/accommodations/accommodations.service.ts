@@ -3,8 +3,10 @@ import { getPool, sql } from "../../config/db";
 import { AuthError } from "../auth/auth.errors";
 import { assertCanManage, type Actor } from "./accommodations.access";
 
-/** TODO chốt với nhóm: ACTIVE hay PENDING khi mới tạo. */
-const INITIAL_STATUS = "ACTIVE";
+/** Cơ sở lưu trú do Partner tạo mới phải ở trạng thái PENDING chờ Admin duyệt; Admin tạo mới có thể ACTIVE ngay. */
+function getInitialStatus(role: Actor["role"]): "ACTIVE" | "PENDING" {
+  return role === "ADMIN" ? "ACTIVE" : "PENDING";
+}
 
 const httpUrl = z
   .string()
@@ -157,7 +159,7 @@ export async function createAccommodation(
   return inTransaction(async (tx) => {
     const placeRes = await bindPlaceFields(new sql.Request(tx), d)
       .input("partnerId", sql.Int, actor.partnerId) // lấy từ phiên đăng nhập, không lấy từ body
-      .input("status", sql.VarChar(20), INITIAL_STATUS).query<{
+      .input("status", sql.VarChar(20), getInitialStatus(actor.role)).query<{
       place_id: number;
     }>(`
         INSERT INTO dbo.places (place_type, name, description, address, district_id, latitude, longitude,

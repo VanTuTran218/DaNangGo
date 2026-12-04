@@ -411,12 +411,18 @@ export async function updatePlaceStatus(
     };
   }
 
-  // 5. Ràng buộc bảo mật 3: Partner chỉ được sửa quán thuộc sở hữu của mình
+  // 5. Ràng buộc bảo mật 3: Partner chỉ được sửa quán thuộc sở hữu của mình và không được tự duyệt PENDING -> ACTIVE
   if (user.role === 'PARTNER') {
     if (!user.partner_id || place.partner_id === null || place.partner_id !== user.partner_id) {
       throw {
         status: 403,
         message: 'Bạn không có quyền thay đổi trạng thái địa điểm này',
+      };
+    }
+    if (place.status === 'PENDING' && new_status === 'ACTIVE') {
+      throw {
+        status: 403,
+        message: 'Cơ sở đang chờ Quản trị viên phê duyệt, bạn không thể tự kích hoạt hiển thị',
       };
     }
   }

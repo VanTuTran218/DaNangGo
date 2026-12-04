@@ -1,5 +1,5 @@
 import { getPool, sql } from '../../config/db';
-import type { CreateRestaurantDto, UpdateRestaurantDto } from './restaurants.validation';
+import type { CreateRestaurantDto, UpdateRestaurantDto, OpeningHourInput } from './restaurants.validation';
 import { createPlaceCommon } from '../places/places.service';
 
 // ─── Kiểu dữ liệu trả về ─────────────────────────────────────────────────────
@@ -29,6 +29,69 @@ export interface RestaurantRow {
   price_min: number | null;
   price_max: number | null;
   cover_image: string | null;
+  open_hours?: string | null;
+  opening_hours?: OpeningHourInput[];
+}
+
+const OPEN_HOURS_RE = /^([01]?\d|2[0-3]):([0-5]\d)\s*[-–]\s*([01]?\d|2[0-3]):([0-5]\d)$/;
+const TIME_HHMM_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;
+
+function parseOpenHoursRange(openHours?: string | null): { openTime: string; closeTime: string } | null {
+  if (!openHours) return null;
+  const match = String(openHours).trim().match(OPEN_HOURS_RE);
+  if (!match) return null;
+  const openTime = `${match[1].padStart(2, '0')}:${match[2]}`;
+  const closeTime = `${match[3].padStart(2, '0')}:${match[4]}`;
+  return { openTime, closeTime };
+}
+
+async function syncOpeningHoursListTx(
+  transaction: sql.Transaction,
+  place_id: number,
+  items: OpeningHourInput[]
+): Promise<void> {
+  await transaction
+    .request()
+    .input('place_id', sql.Int, place_id)
+    .query('DELETE FROM opening_hours WHERE place_id = @place_id');
+
+  const seenDays = new Set<number>();
+  for (const item of items) {
+    const day = Number(item.day_of_week);
+    if (!Number.isInteger(day) || day < 1 || day > 7 || seenDays.has(day)) continue;
+    const openMatch = String(item.open_time ?? '').trim().match(TIME_HHMM_RE);
+    const closeMatch = String(item.close_time ?? '').trim().match(TIME_HHMM_RE);
+    if (!openMatch || !closeMatch) continue;
+
+    seenDays.add(day);
+    const openTime = `${openMatch[1].padStart(2, '0')}:${openMatch[2]}`;
+    const closeTime = `${closeMatch[1].padStart(2, '0')}:${closeMatch[2]}`;
+
+    await transaction
+      .request()
+      .input('place_id', sql.Int, place_id)
+      .input('day_of_week', sql.TinyInt, day)
+      .input('open_time', sql.VarChar(5), openTime)
+      .input('close_time', sql.VarChar(5), closeTime)
+      .query(`
+        INSERT INTO opening_hours (place_id, day_of_week, open_time, close_time)
+        VALUES (@place_id, @day_of_week, CAST(@open_time AS time), CAST(@close_time AS time))
+      `);
+  }
+}
+
+async function syncOpeningHoursTx(
+  transaction: sql.Transaction,
+  place_id: number,
+  openTime: string,
+  closeTime: string
+): Promise<void> {
+  const allDays: OpeningHourInput[] = Array.from({ length: 7 }, (_, i) => ({
+    day_of_week: i + 1,
+    open_time: openTime,
+    close_time: closeTime,
+  }));
+  await syncOpeningHoursListTx(transaction, place_id, allDays);
 }
 
 // ─── 1. Kiểm tra sự tồn tại của FK ──────────────────────────────────────────
@@ -109,6 +172,14 @@ export const createRestaurantTx = async (
       }
     }
 
+    // Bước 4: INSERT vào opening_hours (ưu tiên lịch theo từng ngày, fallback 08:00 - 22:00 cả tuần)
+    if (Array.isArray(data.opening_hours)) {
+      await syncOpeningHoursListTx(transaction, place_id, data.opening_hours);
+    } else {
+      const parsedHours = parseOpenHoursRange(data.open_hours) ?? { openTime: '08:00', closeTime: '22:00' };
+      await syncOpeningHoursTx(transaction, place_id, parsedHours.openTime, parsedHours.closeTime);
+    }
+
     await transaction.commit();
 
     // Trả về bản ghi vừa tạo
@@ -139,7 +210,9 @@ export const findRestaurantById = async (
         r.cuisine_id, c.name AS cuisine_name,
         r.price_min, r.price_max,
         (SELECT TOP 1 image_url FROM place_images
-         WHERE place_id = p.place_id AND is_cover = 1) AS cover_image
+         WHERE place_id = p.place_id AND is_cover = 1) AS cover_image,
+        (SELECT TOP 1 CONVERT(varchar(5), open_time, 108) + ' - ' + CONVERT(varchar(5), close_time, 108)
+         FROM opening_hours WHERE place_id = p.place_id ORDER BY day_of_week ASC) AS open_hours
       FROM places p
       JOIN restaurants r ON r.place_id = p.place_id
       LEFT JOIN districts d ON d.district_id = p.district_id
@@ -147,7 +220,29 @@ export const findRestaurantById = async (
       WHERE p.place_id = @place_id AND p.place_type = 'RESTAURANT'
     `);
 
-  return (result.recordset[0] as RestaurantRow | undefined) ?? null;
+  const row = result.recordset[0] as RestaurantRow | undefined;
+  if (!row) return null;
+
+  const hoursRes = await pool
+    .request()
+    .input('place_id', sql.Int, place_id)
+    .query<{ day_of_week: number; open_time: string; close_time: string }>(`
+      SELECT
+        day_of_week,
+        CONVERT(varchar(5), open_time, 108) AS open_time,
+        CONVERT(varchar(5), close_time, 108) AS close_time
+      FROM opening_hours
+      WHERE place_id = @place_id
+      ORDER BY day_of_week ASC
+    `);
+
+  row.opening_hours = hoursRes.recordset.map((h) => ({
+    day_of_week: Number(h.day_of_week),
+    open_time: String(h.open_time),
+    close_time: String(h.close_time),
+  }));
+
+  return row;
 };
 
 // ─── 4. Danh sách nhà hàng (có phân trang) ───────────────────────────────────
@@ -293,6 +388,15 @@ export const updateRestaurantTx = async (
               VALUES (@place_id, @image_url, @is_cover)
             `);
         }
+      }
+    }
+
+    if (Array.isArray(data.opening_hours)) {
+      await syncOpeningHoursListTx(transaction, place_id, data.opening_hours);
+    } else {
+      const parsedHours = parseOpenHoursRange(data.open_hours);
+      if (parsedHours) {
+        await syncOpeningHoursTx(transaction, place_id, parsedHours.openTime, parsedHours.closeTime);
       }
     }
 

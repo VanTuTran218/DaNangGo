@@ -36,6 +36,12 @@
    Khai báo font family và design tokens tại đây,
    không dùng tailwind.config.ts (deprecated trong v4)
    ====================================================== */
+:root {
+  --font-display: "Be Vietnam Pro";
+  --font-serif-editorial: "Playfair Display";
+  --font-body: "Inter";
+}
+
 @theme {
   /* Font families: Be Vietnam Pro làm font chính cho toàn bộ website */
   --font-family-display: var(--font-display), "Be Vietnam Pro", sans-serif;

@@ -9,32 +9,6 @@ import { HeroSlideProvider } from "@/contexts/HeroSlideContext";
 import { NavbarHeroProvider } from "@/contexts/NavbarHeroContext";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { FavoritesProvider } from "@/contexts/FavoritesContext";
-import { Be_Vietnam_Pro, Inter, Playfair_Display } from "next/font/google";
-
-// ── Font chính toàn website: Be Vietnam Pro (Hỗ trợ tiếng Việt đầy đủ, chuẩn Premium Travel) ──
-const beVietnamPro = Be_Vietnam_Pro({
-  subsets: ["latin", "vietnamese"],
-  weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-display",
-  display: "swap",
-});
-
-// ── Font Editorial Serif cho Homepage Luxury: Playfair Display ──
-const playfairDisplay = Playfair_Display({
-  subsets: ["latin", "vietnamese"],
-  weight: ["400", "500", "600", "700"],
-  style: ["normal", "italic"],
-  variable: "--font-serif-editorial",
-  display: "swap",
-});
-
-// ── Font phụ: Inter ──
-const inter = Inter({
-  subsets: ["latin", "vietnamese"],
-  weight: ["400", "500", "600"],
-  variable: "--font-body",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "DanangGo — Cẩm nang du lịch Đà Nẵng",
@@ -65,11 +39,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-      <html
-      lang="vi"
-      data-scroll-behavior="smooth"
-      className={`${beVietnamPro.variable} ${inter.variable} ${playfairDisplay.variable}`}
-    >
+    <html lang="vi" data-scroll-behavior="smooth">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600;1,700&display=swap"
+        />
+      </head>
       <body className="text-gray-900 antialiased">
         {/*
           IntroOverlay — renders on client-only (useEffect checks sessionStorage)

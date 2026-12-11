@@ -5,7 +5,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
 import { Mail, ArrowRight, Check, AlertCircle, CheckCircle2 } from 'lucide-react';
 import PasswordField from './PasswordField';
-import SocialButtons from './SocialButtons';
 import { login } from '@/lib/api/auth';
 import { useAuth } from '@/contexts/AuthContext';
 import VerifyEmailStep from './VerifyEmailStep';
@@ -262,17 +261,6 @@ export default function LoginForm({
           </>
         )}
       </button>
-
-      {/* ── PHÂN CÁCH MẠNG XÃ HỘI ── */}
-      <div className="relative flex items-center py-1">
-        <div className="flex-grow border-t border-[#E6D9B7]/14" />
-        <span className="flex-shrink-0 mx-3.5 text-[#94B0B3] text-[10.5px] uppercase tracking-[0.16em] font-semibold">
-          Hoặc tiếp tục với
-        </span>
-        <div className="flex-grow border-t border-[#E6D9B7]/14" />
-      </div>
-
-      <SocialButtons />
 
       {/* ── CHUYỂN SANG ĐĂNG KÝ ── */}
       <p className="text-center text-xs sm:text-[13px] text-[#94B0B3] mt-1">

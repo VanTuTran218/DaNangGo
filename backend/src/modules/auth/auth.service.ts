@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, randomInt } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import nodemailer from 'nodemailer';
+import { isMailConfigured, sendEmail } from '../../utils/mailer';
 import {
   changePassword as changePasswordRecord,
   createAccount,
@@ -47,19 +47,6 @@ const OTP_MAX_ATTEMPTS = 5;
 const OTP_RESEND_COOLDOWN_SECONDS = 60;
 const OTP_MAX_SENDS_PER_HOUR = 5;
 
-/** Tạo nodemailer transporter từ biến môi trường (Gmail App Password) */
-function createMailTransporter(): ReturnType<typeof nodemailer.createTransport> {
-  const user = process.env.MAIL_USER;
-  const pass = process.env.MAIL_APP_PASSWORD;
-  if (!user || !pass) {
-    throw new AuthError(500, 'Máy chủ chưa được cấu hình dịch vụ email.');
-  }
-  return nodemailer.createTransport({
-    service: 'gmail',
-    auth: { user, pass },
-  });
-}
-
 /** Tạo OTP 6 số và lưu hash vào DB, gửi email */
 async function issueOtp(
   userId: number,
@@ -75,31 +62,28 @@ async function issueOtp(
 
   await upsertVerification({ userId, codeHash, expiresAt, now, purpose });
 
-  // Gửi email (nếu development và chưa có MAIL_USER → in ra console)
-  console.log('MAIL_USER=', process.env.MAIL_USER);
-  console.log('MAIL_APP_PASSWORD=', process.env.MAIL_APP_PASSWORD);
-  if (!process.env.MAIL_USER && process.env.NODE_ENV !== 'production') {
-    console.info(`[DEV OTP:${purpose}] ${email} → ${code} (hết hạn: ${expiresAt.toISOString()})`);
-    return;
+  // Gửi email (nếu development và chưa cấu hình dịch vụ email → in ra console)
+  if (!isMailConfigured()) {
+    if (process.env.NODE_ENV !== 'production') {
+      console.info(`[DEV OTP:${purpose}] ${email} → ${code} (hết hạn: ${expiresAt.toISOString()})`);
+      return;
+    }
+    throw new AuthError(500, 'Máy chủ chưa được cấu hình dịch vụ email.');
   }
 
   try {
-    const fromName = process.env.MAIL_FROM_NAME ?? 'DaNangGo';
-    const fromUser = process.env.MAIL_USER!;
-    const transporter = createMailTransporter();
-
     const { subject, html, text } = purpose === 'reset_password'
       ? buildResetPasswordEmail({ userName, otpCode: code, expiryMinutes: OTP_EXPIRY_MINUTES })
       : buildOtpEmail({ userName, email, otpCode: code, expiryMinutes: OTP_EXPIRY_MINUTES });
 
-    await transporter.sendMail({ from: `"${fromName}" <${fromUser}>`, to: email, subject, html, text });
+    await sendEmail({ to: email, subject, html, text });
   } catch (err) {
     if (process.env.NODE_ENV !== 'production') {
-      console.warn('[OTP Mail Warning] Không gửi được qua SMTP, dùng fallback console cho môi trường dev:', (err as Error)?.message);
+      console.warn('[OTP Mail Warning] Không gửi được email, dùng fallback console cho môi trường dev:', (err as Error)?.message);
       console.info(`[DEV OTP:${purpose}] ${email} → ${code} (hết hạn: ${expiresAt.toISOString()})`);
       return;
     }
-    console.error('[OTP Mail Error] Failed to send OTP email.');
+    console.error('[OTP Mail Error] Failed to send OTP email:', (err as Error)?.message);
     throw new AuthError(500, 'Không thể gửi email. Vui lòng thử lại sau.');
   }
 }

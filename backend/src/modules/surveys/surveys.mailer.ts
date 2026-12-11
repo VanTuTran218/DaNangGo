@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import nodemailer from "nodemailer";
+import { isMailConfigured, sendEmail } from "../../utils/mailer";
 import { getPool, sql } from "../../config/db";
 import {
   buildPostTripSurveyInviteEmail,
@@ -90,25 +90,16 @@ async function sendEmailSafe(params: {
 }): Promise<{
   status: "SENT" | "DEV_LOGGED" | "FAILED";
 }> {
-  const user = process.env.MAIL_USER;
-  const pass = process.env.MAIL_APP_PASSWORD;
-  const fromName = process.env.MAIL_FROM_NAME || "DaNangGo";
-
   if (process.env.SURVEY_MAIL_DRY_RUN === "1") {
     return { status: "DEV_LOGGED" };
   }
-  if (!user || !pass) {
-    console.warn(`[SurveyMailer:${params.tag}] Chưa cấu hình Gmail SMTP.`);
+  if (!isMailConfigured()) {
+    console.warn(`[SurveyMailer:${params.tag}] Chưa cấu hình dịch vụ gửi email.`);
     return { status: "FAILED" };
   }
 
   try {
-    const transporter = nodemailer.createTransport({
-      service: "gmail",
-      auth: { user, pass },
-    });
-    await transporter.sendMail({
-      from: `"${fromName}" <${user}>`,
+    await sendEmail({
       to: params.to,
       subject: params.subject,
       html: params.html,
@@ -117,7 +108,7 @@ async function sendEmailSafe(params: {
     return { status: "SENT" };
   } catch (err) {
     console.warn(
-      `[SurveyMailer:${params.tag}] Gmail SMTP gửi thất bại:`,
+      `[SurveyMailer:${params.tag}] Gửi email thất bại:`,
       (err as Error)?.message,
     );
     return { status: "FAILED" };

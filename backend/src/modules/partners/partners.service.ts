@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import { isMailConfigured, sendEmail } from '../../utils/mailer';
 import { AuthError } from '../auth/auth.errors';
 import {
   buildPartnerApprovalEmail,
@@ -13,16 +13,6 @@ import {
   type PartnerFilterStatus,
   type PartnerProfileRow,
 } from './partners.repository';
-
-function createMailTransporter() {
-  const user = process.env.MAIL_USER;
-  const pass = process.env.MAIL_APP_PASSWORD;
-  if (!user || !pass) return null;
-  return nodemailer.createTransport({
-    service: 'gmail',
-    auth: { user, pass },
-  });
-}
 
 async function sendPartnerReviewNotification(input: {
   email: string;
@@ -43,8 +33,7 @@ async function sendPartnerReviewNotification(input: {
           reason: input.reason,
         });
 
-  const transporter = createMailTransporter();
-  if (!transporter) {
+  if (!isMailConfigured()) {
     console.info(
       `[DEV PARTNER NOTIFICATION] To: ${input.email} | Status: ${input.status} | Subject: ${subject}${
         input.reason ? ` | Reason: ${input.reason}` : ''
@@ -54,10 +43,7 @@ async function sendPartnerReviewNotification(input: {
   }
 
   try {
-    const fromName = process.env.MAIL_FROM_NAME ?? 'DaNangGo';
-    const fromUser = process.env.MAIL_USER!;
-    await transporter.sendMail({
-      from: `"${fromName}" <${fromUser}>`,
+    await sendEmail({
       to: input.email,
       subject,
       html,
@@ -65,7 +51,7 @@ async function sendPartnerReviewNotification(input: {
     });
     return true;
   } catch (err) {
-    console.warn('[Partner Notification Mail Warning] SMTP gửi mail thất bại, ghi nhận thông báo qua hệ thống:', (err as Error)?.message);
+    console.warn('[Partner Notification Mail Warning] Gửi mail thất bại, ghi nhận thông báo qua hệ thống:', (err as Error)?.message);
     console.info(
       `[PARTNER NOTIFICATION] To: ${input.email} | Status: ${input.status} | Subject: ${subject}${
         input.reason ? ` | Reason: ${input.reason}` : ''

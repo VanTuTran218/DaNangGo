@@ -28,6 +28,7 @@ import favoritesRouter from './modules/favorites/favorites.routes';
 import sepayWebhookRouter from './modules/subscriptions/sepay.routes';
 import recommendationsRouter from './modules/recommendations/recommendations.routes';
 import weatherRouter from './modules/weather/weather.routes';
+import { warmUpWeatherCache } from './modules/weather/weather.service';
 import chatRouter from './modules/chat/chat.routes';
 import { surveysRouter,adminSurveysRouter } from './modules/surveys/surveys.routes';
 import { dispatchCompletedTripSurveyInvites } from './modules/surveys/surveys.mailer';
@@ -136,6 +137,13 @@ async function startServer() {
     await ensureEventsSchemaAndSeed().catch((err) => {
       console.warn('[Events] Khởi tạo schema sự kiện cảnh báo:', (err as Error)?.message);
     });
+
+    // Khởi tạo bảng cache thời tiết và làm ấm bản tin Đà Nẵng định kỳ để không bao giờ gặp lỗi 429 khi demo/truy cập
+    void warmUpWeatherCache().catch(() => {});
+    const weatherRefreshTimer = setInterval(() => {
+      void warmUpWeatherCache().catch(() => {});
+    }, 15 * 60 * 1000);
+    weatherRefreshTimer.unref();
 
     const server = app.listen(PORT, () => {
       console.log(`🚀 Server đang chạy tại http://localhost:${PORT}`);

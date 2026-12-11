@@ -171,13 +171,94 @@ test('weather service resolves specific place coordinates and uses cache + stale
   assert.equal(second.stale, false);
   assert.equal(calls, 1);
 
-  // After TTL (>10m) and provider returns 429 -> stale cache returned with staleReason
+  // After TTL (>12m) and all providers return 429 -> stale cache returned with staleReason
   shouldFail = true;
   const tAfterTtl = new Date(t0.getTime() + 15 * 60_000);
   const stale = await getWeatherForecast({ place: 'Bà Nà Hills', days: 3 }, { now: tAfterTtl, fetcher });
   assert.equal(stale.stale, true);
   assert.ok(stale.staleReason && stale.staleReason.includes('đã lưu tạm'));
-  assert.equal(calls, 2);
+  // 1 initial Open-Meteo + 1 Open-Meteo retry (429) + 1 MET Norway fallback (429)
+  assert.equal(calls, 3);
+});
+
+test('weather service falls back to MET Norway on Open-Meteo 429 and uses circuit breaker + singleflight', async () => {
+  clearWeatherCache();
+  const t0 = new Date('2026-11-13T03:00:00.000Z'); // 10:00 VN
+  const today = getVietnamToday(t0);
+
+  const buildMetNoSample = () => ({
+    properties: {
+      meta: { updated_at: '2026-11-13T02:30:00Z' },
+      timeseries: Array.from({ length: 48 }, (_, idx) => {
+        const ts = new Date(t0.getTime() + idx * 3600_000).toISOString();
+        return {
+          time: ts,
+          data: {
+            instant: {
+              details: {
+                air_temperature: 28.5,
+                relative_humidity: 74,
+                wind_speed: 4.5, // m/s -> 16.2 km/h
+              },
+            },
+            next_1_hours: {
+              summary: { symbol_code: idx % 2 === 0 ? 'partlycloudy_day' : 'lightrainshowers_day' },
+              details: { precipitation_amount: idx % 2 === 0 ? 0 : 0.8 },
+            },
+          },
+        };
+      }),
+    },
+  });
+
+  let openMeteoCalls = 0;
+  let metNoCalls = 0;
+
+  const fetcher: WeatherFetcher = async (url, init) => {
+    if (url.includes('open-meteo.com')) {
+      openMeteoCalls += 1;
+      return new Response(JSON.stringify({ error: true, reason: 'Rate limit' }), { status: 429 });
+    }
+    if (url.includes('api.met.no')) {
+      metNoCalls += 1;
+      const ua = (init?.headers as Record<string, string> | undefined)?.['User-Agent'] ?? '';
+      assert.ok(ua.includes('DaNangGo'));
+      return new Response(JSON.stringify(buildMetNoSample()), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  };
+
+  // Singleflight: 4 concurrent requests for Đà Nẵng should only trigger 1 Open-Meteo + 1 MET Norway call
+  const results = await Promise.all([
+    getWeatherForecast({ days: 7 }, { now: t0, fetcher }),
+    getWeatherForecast({ days: 5 }, { now: t0, fetcher }),
+    getWeatherForecast({ days: 3 }, { now: t0, fetcher }),
+    getWeatherForecast({ days: 7 }, { now: t0, fetcher }),
+  ]);
+
+  assert.equal(openMeteoCalls, 1);
+  assert.equal(metNoCalls, 1);
+
+  const main = results[0];
+  assert.equal(main.stale, false);
+  assert.equal(main.source.name, 'MET Norway (Yr.no)');
+  assert.equal(main.current?.temperature, 28.5);
+  assert.equal(main.current?.windSpeed, 16.2);
+  assert.equal(main.current?.humidity, 74);
+  assert.ok(main.current?.apparentTemperature !== null);
+  assert.equal(main.daily[0]?.date, today);
+  assert.ok(main.hourly.length >= 24);
+  assert.equal(results[2].forecastRange.days, 3);
+
+  // Circuit breaker: a different coordinate (Bà Nà Hills) 2 minutes later skips Open-Meteo while in 429 cooldown
+  const t2 = new Date(t0.getTime() + 2 * 60_000);
+  const bana = await getWeatherForecast({ lat: 15.998, lon: 107.996, days: 3 }, { now: t2, fetcher });
+  assert.equal(openMeteoCalls, 1); // Did NOT hammer Open-Meteo again during cooldown
+  assert.equal(metNoCalls, 2);
+  assert.equal(bana.source.name, 'MET Norway (Yr.no)');
 });
 
 test('weather service throws AuthError when provider fails and no cache exists', async () => {

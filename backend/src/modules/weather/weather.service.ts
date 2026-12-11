@@ -1,6 +1,18 @@
 import { getPool, sql } from '../../config/db';
 import { AuthError } from '../auth/auth.errors';
 import {
+  ensureWeatherCacheSchema,
+  readDbWeatherCache,
+  writeDbWeatherCache,
+  type WeatherCacheRecord,
+} from './weather.cache';
+import {
+  buildMetNorwayUrl,
+  getMetNorwayHeaders,
+  normalizeMetNorwayPayload,
+  type MetNoPayload,
+} from './weather.metno';
+import {
   VIETNAM_TIMEZONE,
   addDaysVN,
   diffDaysVN,
@@ -32,19 +44,81 @@ const OPEN_METEO_SOURCE = {
   attribution: 'Weather data by Open-Meteo.com (CC BY 4.0)',
 } as const;
 
-const CACHE_TTL_MS = Number(process.env.WEATHER_CACHE_TTL_MS || 10 * 60 * 1000); // 10 phút
-const STALE_MAX_MS = Number(process.env.WEATHER_STALE_MAX_MS || 6 * 60 * 60 * 1000); // 6 giờ
+const CACHE_TTL_MS = Number(process.env.WEATHER_CACHE_TTL_MS || 12 * 60 * 1000); // 12 phút
+const STALE_MAX_MS = Number(process.env.WEATHER_STALE_MAX_MS || 24 * 60 * 60 * 1000); // 24 giờ
 const REQUEST_TIMEOUT_MS = Number(process.env.WEATHER_TIMEOUT_MS || 6000); // 6 giây
+const RATE_LIMIT_COOLDOWN_MS = Number(process.env.WEATHER_RATE_LIMIT_COOLDOWN_MS || 10 * 60 * 1000); // 10 phút
+const MAX_RATE_LIMIT_COOLDOWN_MS = 30 * 60 * 1000; // Tối đa 30 phút
 
-interface CacheEntry {
-  data: NormalizedWeatherResponse;
-  storedAtMs: number;
-}
-
-const weatherCache = new Map<string, CacheEntry>();
+const weatherCache = new Map<string, WeatherCacheRecord>();
+const inFlightRequests = new Map<string, Promise<NormalizedWeatherResponse>>();
+let openMeteoCooldownUntilMs = 0;
+let metNoCooldownUntilMs = 0;
 
 export function clearWeatherCache(): void {
   weatherCache.clear();
+  inFlightRequests.clear();
+  openMeteoCooldownUntilMs = 0;
+  metNoCooldownUntilMs = 0;
+}
+
+/**
+ * Làm tròn tọa độ theo lưới ~2.2km (0.02°) cho cache key để các điểm gần nhau trong trung tâm Đà Nẵng
+ * dùng chung bản tin chuẩn xác mà vẫn tách biệt vi khí hậu như Bà Nà Hills / bán đảo Sơn Trà.
+ */
+function quantizeCoord(coord: number): string {
+  return (Math.round(coord * 50) / 50).toFixed(2);
+}
+
+function parseRetryAfterMs(response: Response): number {
+  const raw = response.headers?.get?.('retry-after');
+  if (!raw) return RATE_LIMIT_COOLDOWN_MS;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds) && seconds > 0) {
+    return Math.min(MAX_RATE_LIMIT_COOLDOWN_MS, Math.max(RATE_LIMIT_COOLDOWN_MS, seconds * 1000));
+  }
+  const dateMs = Date.parse(raw);
+  if (Number.isFinite(dateMs)) {
+    const delta = dateMs - Date.now();
+    if (delta > 0) {
+      return Math.min(MAX_RATE_LIMIT_COOLDOWN_MS, Math.max(RATE_LIMIT_COOLDOWN_MS, delta));
+    }
+  }
+  return RATE_LIMIT_COOLDOWN_MS;
+}
+
+function projectWeatherForRequest(
+  base: NormalizedWeatherResponse,
+  location: WeatherLocationInfo,
+  options: {
+    requestedDate: string | null;
+    startDate: string;
+    endDate: string;
+    days: number;
+    stale?: boolean;
+    staleReason?: string | null;
+  }
+): NormalizedWeatherResponse {
+  const daily = base.daily.filter(
+    (d) => d.date >= options.startDate && d.date <= options.endDate
+  );
+  const hourly = base.hourly.filter(
+    (h) => h.date >= options.startDate && h.date <= options.endDate
+  );
+  return {
+    ...base,
+    location,
+    requestedDate: options.requestedDate,
+    forecastRange: {
+      startDate: options.startDate,
+      endDate: options.endDate,
+      days: options.days,
+    },
+    daily: daily.length > 0 ? daily.slice(0, options.days) : base.daily.slice(0, options.days),
+    hourly: hourly.length > 0 ? hourly : base.hourly,
+    stale: options.stale ?? base.stale,
+    staleReason: options.staleReason !== undefined ? options.staleReason : base.staleReason,
+  };
 }
 
 export function getCityDefaultConfig() {
@@ -378,19 +452,150 @@ function normalizeOpenMeteoPayload(
   };
 }
 
+async function fetchFromOpenMeteo(
+  location: WeatherLocationInfo,
+  options: {
+    fetcher: WeatherFetcher;
+    requestedDate: string | null;
+    startDate: string;
+    endDate: string;
+    days: number;
+    now: Date;
+  }
+): Promise<NormalizedWeatherResponse> {
+  const url = buildOpenMeteoUrl(location.latitude, location.longitude, options.days);
+  const response = await options.fetcher(url, {
+    method: 'GET',
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    headers: { Accept: 'application/json' },
+  });
+
+  if (response.status === 429) {
+    openMeteoCooldownUntilMs = options.now.getTime() + parseRetryAfterMs(response);
+    throw new AuthError(429, 'Nguồn dự báo thời tiết đang bị giới hạn tần suất gọi. Vui lòng thử lại sau ít phút.');
+  }
+  if (!response.ok) {
+    throw new AuthError(502, `Nguồn thời tiết phản hồi lỗi HTTP ${response.status}.`);
+  }
+
+  const raw = (await response.json()) as OpenMeteoPayload;
+  if (!raw || (!raw.hourly && !raw.daily && !raw.current)) {
+    throw new AuthError(502, 'Nguồn thời tiết trả về dữ liệu không đầy đủ.');
+  }
+
+  return normalizeOpenMeteoPayload(raw, location, {
+    requestedDate: options.requestedDate,
+    startDate: options.startDate,
+    endDate: options.endDate,
+    days: options.days,
+    fetchedAt: options.now.toISOString(),
+    now: options.now,
+  });
+}
+
+async function fetchFromMetNorway(
+  location: WeatherLocationInfo,
+  options: {
+    fetcher: WeatherFetcher;
+    requestedDate: string | null;
+    startDate: string;
+    endDate: string;
+    days: number;
+    now: Date;
+  }
+): Promise<NormalizedWeatherResponse> {
+  const url = buildMetNorwayUrl(location.latitude, location.longitude);
+  const response = await options.fetcher(url, {
+    method: 'GET',
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    headers: getMetNorwayHeaders(),
+  });
+
+  if (response.status === 429) {
+    metNoCooldownUntilMs = options.now.getTime() + parseRetryAfterMs(response);
+    throw new AuthError(429, 'Nguồn dự báo thời tiết dự phòng đang bị giới hạn tần suất gọi.');
+  }
+  if (!response.ok) {
+    throw new AuthError(502, `Nguồn thời tiết dự phòng phản hồi lỗi HTTP ${response.status}.`);
+  }
+
+  const raw = (await response.json()) as MetNoPayload;
+  if (!raw?.properties?.timeseries || raw.properties.timeseries.length === 0) {
+    throw new AuthError(502, 'Nguồn thời tiết dự phòng trả về dữ liệu không đầy đủ.');
+  }
+
+  return normalizeMetNorwayPayload(raw, location, describeWmoCode, {
+    requestedDate: options.requestedDate,
+    startDate: options.startDate,
+    endDate: options.endDate,
+    days: options.days,
+    fetchedAt: options.now.toISOString(),
+    now: options.now,
+  });
+}
+
+async function fetchLiveWeatherWithFallback(
+  location: WeatherLocationInfo,
+  options: {
+    fetcher: WeatherFetcher;
+    requestedDate: string | null;
+    startDate: string;
+    endDate: string;
+    days: number;
+    now: Date;
+    enableFallback: boolean;
+  }
+): Promise<NormalizedWeatherResponse> {
+  const nowMs = options.now.getTime();
+  const openMeteoInCooldown = nowMs < openMeteoCooldownUntilMs;
+  const metNoInCooldown = nowMs < metNoCooldownUntilMs;
+
+  // Khi Open-Meteo đang bị giới hạn 429 -> ưu tiên gọi MET Norway ngay để phản hồi nhanh
+  const providerOrder: Array<'open-meteo' | 'met-norway'> =
+    options.enableFallback && openMeteoInCooldown && !metNoInCooldown
+      ? ['met-norway', 'open-meteo']
+      : options.enableFallback
+        ? ['open-meteo', 'met-norway']
+        : ['open-meteo'];
+
+  let lastError: unknown = null;
+
+  for (const provider of providerOrder) {
+    try {
+      if (provider === 'open-meteo') {
+        return await fetchFromOpenMeteo(location, options);
+      }
+      return await fetchFromMetNorway(location, options);
+    } catch (err) {
+      lastError = err;
+      if (provider === 'open-meteo' && options.enableFallback) {
+        console.warn(
+          '[Weather] Open-Meteo tạm lỗi, tự động chuyển sang MET Norway (Yr.no):',
+          err instanceof Error ? err.message : String(err)
+        );
+      }
+    }
+  }
+
+  throw lastError;
+}
+
 export async function getWeatherForecast(
   query: Partial<WeatherQueryInput> = {},
   options: {
     fetcher?: WeatherFetcher;
     now?: Date;
+    enableFallback?: boolean;
   } = {}
 ): Promise<NormalizedWeatherResponse> {
   const now = options.now ?? new Date();
   const todayVN = getVietnamToday(now);
+  const isCustomFetcher = Boolean(options.fetcher);
   const fetcher: WeatherFetcher = options.fetcher ?? ((url, init) => fetch(url, init));
+  const enableFallback = options.enableFallback ?? true;
 
   let days = query.days ?? DEFAULT_FORECAST_DAYS;
-  let requestedDate: string | null = query.date ?? null;
+  const requestedDate: string | null = query.date ?? null;
 
   if (requestedDate) {
     const diff = diffDaysVN(todayVN, requestedDate);
@@ -412,64 +617,103 @@ export async function getWeatherForecast(
 
   const startDate = todayVN;
   const endDate = addDaysVN(todayVN, days - 1);
-  const cacheKey = `${location.latitude.toFixed(4)},${location.longitude.toFixed(4)},${days}`;
+  // Luôn lấy tối thiểu 7 ngày vào cache để request 3 ngày / 5 ngày / 7 ngày dùng chung 1 lần gọi
+  const fetchDays = Math.min(MAX_FORECAST_DAYS, Math.max(days, DEFAULT_FORECAST_DAYS));
+  const fetchEndDate = addDaysVN(todayVN, fetchDays - 1);
+  const cacheKey = `${quantizeCoord(location.latitude)},${quantizeCoord(location.longitude)},${fetchDays}`;
   const nowMs = now.getTime();
-  const cached = weatherCache.get(cacheKey);
 
-  if (cached && nowMs - cached.storedAtMs <= CACHE_TTL_MS) {
-    return {
-      ...cached.data,
-      location,
-      requestedDate,
-    };
+  // 1. Kiểm tra L1 RAM cache
+  let cached = weatherCache.get(cacheKey) ?? null;
+
+  // 2. Nếu L1 trống (vd sau khi server restart/cold-start) -> đọc L2 SQL Server cache
+  if (!cached && !isCustomFetcher) {
+    const dbCached = await readDbWeatherCache(cacheKey);
+    if (dbCached) {
+      weatherCache.set(cacheKey, dbCached);
+      cached = dbCached;
+    }
   }
 
-  const url = buildOpenMeteoUrl(location.latitude, location.longitude, days);
-
-  try {
-    const response = await fetcher(url, {
-      method: 'GET',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      headers: { Accept: 'application/json' },
-    });
-
-    if (response.status === 429) {
-      throw new AuthError(429, 'Nguồn dự báo thời tiết đang bị giới hạn tần suất gọi. Vui lòng thử lại sau ít phút.');
-    }
-    if (!response.ok) {
-      throw new AuthError(502, `Nguồn thời tiết phản hồi lỗi HTTP ${response.status}.`);
-    }
-
-    const raw = (await response.json()) as OpenMeteoPayload;
-    if (!raw || (!raw.hourly && !raw.daily && !raw.current)) {
-      throw new AuthError(502, 'Nguồn thời tiết trả về dữ liệu không đầy đủ.');
-    }
-
-    const fetchedAt = now.toISOString();
-    const normalized = normalizeOpenMeteoPayload(raw, location, {
+  if (cached && nowMs - cached.storedAtMs <= CACHE_TTL_MS) {
+    return projectWeatherForRequest(cached.data, location, {
       requestedDate,
       startDate,
       endDate,
       days,
-      fetchedAt,
-      now,
+      stale: false,
+      staleReason: null,
     });
+  }
 
-    weatherCache.set(cacheKey, { data: normalized, storedAtMs: nowMs });
-    return normalized;
-  } catch (err) {
-    // Nếu còn cache cũ trong hạn tối đa -> trả stale cache kèm cảnh báo rõ ràng
-    if (cached && nowMs - cached.storedAtMs <= STALE_MAX_MS) {
-      return {
-        ...cached.data,
-        location,
+  // 3. Gộp các request đồng thời cho cùng 1 khu vực (singleflight) để tránh burst gây 429
+  const existingInFlight = inFlightRequests.get(cacheKey);
+  if (existingInFlight) {
+    try {
+      const fresh = await existingInFlight;
+      return projectWeatherForRequest(fresh, location, {
         requestedDate,
+        startDate,
+        endDate,
+        days,
+        stale: false,
+        staleReason: null,
+      });
+    } catch (err) {
+      if (cached && nowMs - cached.storedAtMs <= STALE_MAX_MS) {
+        return projectWeatherForRequest(cached.data, location, {
+          requestedDate,
+          startDate,
+          endDate,
+          days,
+          stale: true,
+          staleReason: 'Nguồn thời tiết tạm thời gián đoạn; đang hiển thị dữ liệu đã lưu tạm.',
+        });
+      }
+      throw err;
+    }
+  }
+
+  const fetchPromise = fetchLiveWeatherWithFallback(location, {
+    fetcher,
+    requestedDate: null,
+    startDate,
+    endDate: fetchEndDate,
+    days: fetchDays,
+    now,
+    enableFallback,
+  });
+
+  inFlightRequests.set(cacheKey, fetchPromise);
+
+  try {
+    const normalized = await fetchPromise;
+    weatherCache.set(cacheKey, { data: normalized, storedAtMs: nowMs });
+    if (!isCustomFetcher) {
+      void writeDbWeatherCache(cacheKey, normalized, nowMs);
+    }
+    return projectWeatherForRequest(normalized, location, {
+      requestedDate,
+      startDate,
+      endDate,
+      days,
+      stale: false,
+      staleReason: null,
+    });
+  } catch (err) {
+    // 4. Nếu tất cả nguồn đều tạm gián đoạn nhưng còn cache cũ (RAM hoặc DB) trong 24h -> trả stale cache
+    if (cached && nowMs - cached.storedAtMs <= STALE_MAX_MS) {
+      return projectWeatherForRequest(cached.data, location, {
+        requestedDate,
+        startDate,
+        endDate,
+        days,
         stale: true,
         staleReason:
           err instanceof Error && err.name === 'TimeoutError'
             ? 'Kết nối nguồn thời tiết quá thời gian chờ; đang hiển thị dữ liệu đã lưu tạm.'
             : 'Nguồn thời tiết tạm thời gián đoạn; đang hiển thị dữ liệu đã lưu tạm.',
-      };
+      });
     }
 
     if (err instanceof AuthError) throw err;
@@ -477,6 +721,23 @@ export async function getWeatherForecast(
       throw new AuthError(504, 'Kết nối tới nguồn dự báo thời tiết quá thời gian chờ. Vui lòng thử lại.');
     }
     throw new AuthError(503, 'Không thể kết nối tới nguồn dự báo thời tiết lúc này. Vui lòng thử lại sau.');
+  } finally {
+    if (inFlightRequests.get(cacheKey) === fetchPromise) {
+      inFlightRequests.delete(cacheKey);
+    }
+  }
+}
+
+/**
+ * Làm ấm bộ nhớ đệm thời tiết cho trung tâm Đà Nẵng và khởi tạo bảng cache SQL Server.
+ * Giúp trang /thoi-tiet và Trợ lý AI phản hồi tức thì ngay cả sau khi server vừa khởi động.
+ */
+export async function warmUpWeatherCache(): Promise<void> {
+  await ensureWeatherCacheSchema();
+  try {
+    await getWeatherForecast({ days: DEFAULT_FORECAST_DAYS });
+  } catch (err) {
+    console.warn('[Weather] Làm ấm cache thời tiết tạm bỏ qua:', (err as Error)?.message);
   }
 }
 

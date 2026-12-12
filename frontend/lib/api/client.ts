@@ -92,6 +92,30 @@ async function safeFetch(input: string, init: RequestInit): Promise<Response> {
   }
 }
 
+const inFlightRefresh = new Map<string, Promise<boolean>>();
+
+async function refreshAuthSession(refreshPath: string): Promise<boolean> {
+  const existing = inFlightRefresh.get(refreshPath);
+  if (existing) {
+    return existing;
+  }
+
+  const promise = safeFetch(apiUrl(refreshPath), {
+    method: "POST",
+    credentials: "include",
+  })
+    .then((res) => res.ok)
+    .catch(() => false);
+
+  inFlightRefresh.set(refreshPath, promise);
+  void promise.finally(() => {
+    if (inFlightRefresh.get(refreshPath) === promise) {
+      inFlightRefresh.delete(refreshPath);
+    }
+  });
+  return promise;
+}
+
 export async function apiRequest<T>(
   path: string,
   init: RequestInit = {},
@@ -122,12 +146,8 @@ export async function apiRequest<T>(
     const refreshPath = isAdminRequest
       ? "/api/admin/auth/refresh"
       : "/api/auth/refresh";
-    const refreshResponse = await safeFetch(apiUrl(refreshPath), {
-      method: "POST",
-      credentials: "include",
-      signal: requestInit.signal,
-    });
-    if (refreshResponse.ok) {
+    const refreshed = await refreshAuthSession(refreshPath);
+    if (refreshed && !requestInit.signal?.aborted) {
       response = await safeFetch(apiUrl(path), requestInit);
       envelope = await readEnvelope<T>(response);
     }

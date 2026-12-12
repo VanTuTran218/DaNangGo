@@ -106,19 +106,69 @@ async function safeFetch(input: string, init: RequestInit): Promise<Response> {
 }
 
 const inFlightRefresh = new Map<string, Promise<boolean>>();
+const REFRESH_RECENT_WINDOW_MS = 4_000;
 
-async function refreshAuthSession(refreshPath: string): Promise<boolean> {
+function getRefreshStampKey(refreshPath: string): string {
+  return `dananggo_auth_refresh_ts:${refreshPath}`;
+}
+
+function readRecentRefreshTs(refreshPath: string): number {
+  if (typeof window === "undefined") return 0;
+  try {
+    const raw = window.localStorage.getItem(getRefreshStampKey(refreshPath));
+    return raw ? Number(raw) || 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeRecentRefreshTs(refreshPath: string, ts: number): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(getRefreshStampKey(refreshPath), String(ts));
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+async function performRefreshLocked(refreshPath: string): Promise<boolean> {
+  const execute = async (): Promise<boolean> => {
+    // Nếu 1 tab khác vừa làm mới cookie thành công trong 4 giây vừa qua -> dùng luôn cookie mới
+    if (Date.now() - readRecentRefreshTs(refreshPath) < REFRESH_RECENT_WINDOW_MS) {
+      return true;
+    }
+    try {
+      const refreshResponse = await safeFetch(apiUrl(refreshPath), {
+        method: "POST",
+        credentials: "include",
+      });
+      if (refreshResponse.ok) {
+        writeRecentRefreshTs(refreshPath, Date.now());
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  };
+
+  if (typeof navigator !== "undefined" && navigator.locks?.request) {
+    try {
+      return await navigator.locks.request(`dananggo-refresh:${refreshPath}`, execute);
+    } catch {
+      return execute();
+    }
+  }
+  return execute();
+}
+
+export async function refreshAuthSession(refreshPath = "/api/auth/refresh"): Promise<boolean> {
   const existing = inFlightRefresh.get(refreshPath);
   if (existing) {
     return existing;
   }
 
-  const promise = safeFetch(apiUrl(refreshPath), {
-    method: "POST",
-    credentials: "include",
-  })
-    .then((res) => res.ok)
-    .catch(() => false);
+  const promise = performRefreshLocked(refreshPath);
 
   inFlightRefresh.set(refreshPath, promise);
   void promise.finally(() => {

@@ -30,12 +30,21 @@ export async function deleteMyAvatar(): Promise<User> {
 }
 
 export async function getSession(): Promise<{ user: User | null }> {
-  try {
-    const response = await apiRequest<MeData>('/api/auth/me');
-    return { user: mapApiUser(response.data!.user) };
-  } catch {
-    return { user: null };
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await apiRequest<MeData>('/api/auth/me');
+      return { user: mapApiUser(response.data!.user) };
+    } catch (err) {
+      const isTransient =
+        err instanceof ApiError && (err.status === 0 || err.status >= 500);
+      if (isTransient && attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        continue;
+      }
+      return { user: null };
+    }
   }
+  return { user: null };
 }
 
 export async function logout(): Promise<{ success: boolean }> {

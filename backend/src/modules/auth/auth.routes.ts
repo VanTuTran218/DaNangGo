@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { AuthError } from './auth.errors';
 import { forgotPasswordRateLimit, loginRateLimit, registerRateLimit, resetPasswordRateLimit, verifyEmailRateLimit, resendCodeRateLimit } from './auth.rate-limit';
 import {
+  ACCESS_TOKEN_TTL_MS,
   adminLogin,
   forgotPassword,
   getCurrentUser,
@@ -124,7 +125,7 @@ function cookieNames(admin: boolean) {
 }
 function setSessionCookies(response: Response, session: IssuedSession, admin: boolean): void {
   const names = cookieNames(admin);
-  const accessMaxAge = isProduction() ? 15 * 60 * 1000 : 24 * 60 * 60 * 1000;
+  const accessMaxAge = isProduction() ? ACCESS_TOKEN_TTL_MS : 24 * 60 * 60 * 1000;
   response.cookie(names.access, session.accessToken, { ...cookieOptions(), maxAge: accessMaxAge });
   response.cookie(names.refresh, session.refreshToken, {
     ...cookieOptions(),
@@ -222,7 +223,10 @@ router.post('/refresh', async (req, res) => {
     setSessionCookies(res, session, false);
     res.json({ success: true, data: { user: session.user } });
   } catch (error) {
-    clearSessionCookies(res, false);
+    // Chỉ xóa cookie khi thật sự không hợp lệ (401/403); không xóa nếu DB/server lỗi tạm thời (500/503)
+    if (error instanceof AuthError && (error.statusCode === 401 || error.statusCode === 403)) {
+      clearSessionCookies(res, false);
+    }
     throw error;
   }
 });
@@ -330,7 +334,9 @@ adminRouter.post('/refresh', async (req, res) => {
     setSessionCookies(res, session, true);
     res.json({ success: true, data: { user: session.user } });
   } catch (error) {
-    clearSessionCookies(res, true);
+    if (error instanceof AuthError && (error.statusCode === 401 || error.statusCode === 403)) {
+      clearSessionCookies(res, true);
+    }
     throw error;
   }
 });

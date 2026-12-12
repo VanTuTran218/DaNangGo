@@ -282,14 +282,19 @@ export async function rotateRefreshToken(input: {
       `);
     const session = selected.recordset[0];
     if (!session) {
-      // Kiểm tra xem token này có phải là token đã bị thu hồi trước đó không (Token reuse attack)
+      // Kiểm tra xem token này có phải là token đã bị thu hồi từ lâu không (Token reuse attack).
+      // Chừa khoảng an toàn 30 giây để các request đồng thời / multi-tab vừa kịp xoay vòng không tự khóa nhau.
       const reused = await new sql.Request(transaction)
         .input('tokenHash', sql.Char(64), input.oldTokenHash)
-        .query<{ user_id: number }>(`
-          SELECT TOP (1) user_id FROM dbo.refresh_tokens WHERE token_hash = @tokenHash AND revoked_at IS NOT NULL
+        .query<{ user_id: number; seconds_since_revoked: number }>(`
+          SELECT TOP (1)
+            user_id,
+            DATEDIFF(SECOND, revoked_at, SYSUTCDATETIME()) AS seconds_since_revoked
+          FROM dbo.refresh_tokens
+          WHERE token_hash = @tokenHash AND revoked_at IS NOT NULL
         `);
-      if (reused.recordset[0]) {
-        // Phát hiện tái sử dụng token: Thu hồi toàn bộ family phiên của user này ngay lập tức
+      if (reused.recordset[0] && reused.recordset[0].seconds_since_revoked > 30) {
+        // Phát hiện tái sử dụng token cũ (>30s sau khi thu hồi): Thu hồi toàn bộ phiên của user này
         await new sql.Request(transaction)
           .input('userId', sql.Int, reused.recordset[0].user_id)
           .query(`UPDATE dbo.refresh_tokens SET revoked_at = SYSUTCDATETIME() WHERE user_id = @userId AND revoked_at IS NULL`);

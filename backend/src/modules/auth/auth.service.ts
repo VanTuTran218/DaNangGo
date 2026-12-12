@@ -161,11 +161,27 @@ function authSecret(name: 'JWT_ACCESS_SECRET' | 'JWT_REFRESH_SECRET'): string {
   return secret;
 }
 
+export const ACCESS_TOKEN_TTL_MS = Number(process.env.JWT_ACCESS_TTL_MS || 2 * 60 * 60 * 1000); // 2 giờ
+const ACCESS_TOKEN_EXPIRES_IN_SECONDS = Math.max(60, Math.floor(ACCESS_TOKEN_TTL_MS / 1000));
+const REFRESH_GRACE_WINDOW_MS = 15_000; // 15 giây cho các request đồng thời (nhiều tab / chuyển trang nhanh)
+
+const inFlightRefreshes = new Map<string, Promise<IssuedSession>>();
+const recentRefreshRotations = new Map<string, { session: IssuedSession; sessionType: 'USER' | 'ADMIN'; rotatedAtMs: number }>();
+
+function pruneRecentRefreshRotations(nowMs: number): void {
+  if (recentRefreshRotations.size <= 100) return;
+  for (const [key, entry] of recentRefreshRotations.entries()) {
+    if (nowMs - entry.rotatedAtMs > REFRESH_GRACE_WINDOW_MS) {
+      recentRefreshRotations.delete(key);
+    }
+  }
+}
+
 function createAccessToken(account: AuthAccountRecord, sessionType: 'USER' | 'ADMIN'): string {
   return jwt.sign(
     { role: mapRoleName(account.role_name), publicId: account.public_id, sessionType },
     authSecret('JWT_ACCESS_SECRET'),
-    { subject: String(account.user_id), expiresIn: '15m' },
+    { subject: String(account.user_id), expiresIn: ACCESS_TOKEN_EXPIRES_IN_SECONDS },
   );
 }
 
@@ -368,28 +384,60 @@ export async function refreshSession(
   if (!rawRefreshToken || !/^[rs]\.[A-Za-z0-9_-]{64}$/.test(rawRefreshToken)) {
     throw new AuthError(401, 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
   }
-  const rememberMe = rawRefreshToken.startsWith('r.');
-  const nextRefreshToken = createRefreshToken(rememberMe);
-  const nextHash = hashRefreshToken(nextRefreshToken);
-  const account = await rotateRefreshToken({
-    oldTokenHash: hashRefreshToken(rawRefreshToken),
-    newTokenHash: nextHash,
-    expiresAt: refreshExpiry(rememberMe),
-    userAgent: metadata.userAgent?.slice(0, 255) ?? null,
-    ip: metadata.ip?.slice(0, 45) ?? null,
-  });
-  if (!account) throw new AuthError(401, 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
-  const role = mapRoleName(account.role_name);
-  if ((sessionType === 'ADMIN' && role !== 'ADMIN') || (sessionType === 'USER' && role === 'ADMIN')) {
-    await revokeRefreshToken(nextHash);
-    throw new AuthError(403, 'Bạn không có quyền sử dụng phiên này.');
+  const oldHash = hashRefreshToken(rawRefreshToken);
+  const nowMs = Date.now();
+
+  // Nếu token vừa được xoay vòng trong 15 giây gần nhất (do nhiều tab / chuyển trang nhanh),
+  // trả lại đúng phiên mới đã cấp thay vì đánh dấu nhầm là tái sử dụng token.
+  const recent = recentRefreshRotations.get(oldHash);
+  if (recent && recent.sessionType === sessionType && nowMs - recent.rotatedAtMs <= REFRESH_GRACE_WINDOW_MS) {
+    return recent.session;
   }
-  return {
-    user: toPublicUser(account),
-    accessToken: createAccessToken(account, sessionType),
-    refreshToken: nextRefreshToken,
-    rememberMe,
-  };
+
+  // Gộp các request refresh đồng thời cho cùng 1 refresh token để tránh deadlock SQL SERIALIZABLE
+  const inFlightKey = `${sessionType}:${oldHash}`;
+  const existingFlight = inFlightRefreshes.get(inFlightKey);
+  if (existingFlight) {
+    return existingFlight;
+  }
+
+  const refreshPromise = (async (): Promise<IssuedSession> => {
+    const rememberMe = rawRefreshToken.startsWith('r.');
+    const nextRefreshToken = createRefreshToken(rememberMe);
+    const nextHash = hashRefreshToken(nextRefreshToken);
+    const account = await rotateRefreshToken({
+      oldTokenHash: oldHash,
+      newTokenHash: nextHash,
+      expiresAt: refreshExpiry(rememberMe),
+      userAgent: metadata.userAgent?.slice(0, 255) ?? null,
+      ip: metadata.ip?.slice(0, 45) ?? null,
+    });
+    if (!account) throw new AuthError(401, 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+    const role = mapRoleName(account.role_name);
+    if ((sessionType === 'ADMIN' && role !== 'ADMIN') || (sessionType === 'USER' && role === 'ADMIN')) {
+      await revokeRefreshToken(nextHash);
+      throw new AuthError(403, 'Bạn không có quyền sử dụng phiên này.');
+    }
+    const issued: IssuedSession = {
+      user: toPublicUser(account),
+      accessToken: createAccessToken(account, sessionType),
+      refreshToken: nextRefreshToken,
+      rememberMe,
+    };
+    const completedAt = Date.now();
+    recentRefreshRotations.set(oldHash, { session: issued, sessionType, rotatedAtMs: completedAt });
+    pruneRecentRefreshRotations(completedAt);
+    return issued;
+  })();
+
+  inFlightRefreshes.set(inFlightKey, refreshPromise);
+  try {
+    return await refreshPromise;
+  } finally {
+    if (inFlightRefreshes.get(inFlightKey) === refreshPromise) {
+      inFlightRefreshes.delete(inFlightKey);
+    }
+  }
 }
 
 export async function getCurrentUser(userId: number): Promise<PublicUser> {

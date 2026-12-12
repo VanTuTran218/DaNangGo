@@ -739,7 +739,7 @@ export default function PlaceDirectory() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.68, delay: 0.16, ease: EASING.entrance }}
                 style={{ textShadow: "0 8px 28px rgba(4,14,20,0.55)" }}
-                className="cinematic-condensed uppercase font-bold text-[#FFFDF5] text-[clamp(2.85rem,6.5vw,5.75rem)] leading-[0.98] tracking-[-0.02em]"
+                className="cinematic-condensed uppercase font-bold text-[#FFFDF5] text-[clamp(2.85rem,6.5vw,5.75rem)] leading-[1.18] tracking-[-0.02em]"
               >
                 Khám Phá{" "}
                 <span className="home-serif italic font-normal text-[#E6D9B7] normal-case pr-2">

@@ -674,7 +674,7 @@ export default function LuuTruPage() {
                   ease: EASING.entrance,
                 }}
                 style={{ textShadow: "0 8px 30px rgba(3,12,17,0.68)" }}
-                className="cinematic-condensed uppercase font-bold text-[#FFFDF5] text-[clamp(2.4rem,5.2vw,4.7rem)] leading-[1.0] tracking-[-0.02em]"
+                className="cinematic-condensed uppercase font-bold text-[#FFFDF5] text-[clamp(2.4rem,5.2vw,4.7rem)] leading-[1.18] tracking-[-0.02em]"
               >
                 Lưu Trú Tại{" "}
                 <span className="home-serif italic font-normal text-[#E6D9B7] normal-case whitespace-nowrap pr-2">

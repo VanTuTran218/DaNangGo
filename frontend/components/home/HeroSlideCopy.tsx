@@ -142,11 +142,11 @@ export default function HeroSlideCopy({
 
             {/* ── 2. H1 Hero — 1 Primary Display Focus + Refined Italic Emotion + Editorial Subtitle (Phần 07–10) ── */}
             <h1 className="w-full mb-3.5 sm:mb-4">
-              {/* Line 1: Único điểm nhấn Display chính với 1 lượt Champagne Light Sweep tinh tế khi slide xuất hiện */}
-              <span className="block overflow-hidden pt-[0.22em] -mt-[0.22em] pb-[0.12em] -mb-[0.12em]">
+              {/* Line 1: Điểm nhấn Display chính với padding theo em của chính font chữ để dấu tiếng Việt (Ố, Ổ, Ầ, Ồ, Ẵ) không bao giờ bị cắt */}
+              <span className="block overflow-hidden -mt-[0.32em] -mb-[0.12em]">
                 <motion.span
                   variants={maskedLineVariants}
-                  className={`block cinematic-condensed font-bold uppercase text-[#F8F8F4] text-[clamp(2.5rem,5.4vw,5.25rem)] leading-[1.1] tracking-[-0.015em] drop-shadow-[0_2px_18px_rgba(10,25,32,0.35)] ${
+                  className={`block cinematic-condensed font-bold uppercase text-[#F8F8F4] text-[clamp(2.5rem,5.4vw,5.25rem)] leading-[1.24] pt-[0.32em] pb-[0.12em] tracking-[-0.015em] drop-shadow-[0_2px_18px_rgba(10,25,32,0.35)] ${
                     !reducedMotion ? "text-shimmer-dark is-shimmering" : ""
                   }`}
                 >
@@ -155,7 +155,7 @@ export default function HeroSlideCopy({
               </span>
 
               {/* Line 2 (Serif Italic 22–36px — documentary pace) & Line 3 (Editorial Subtitle 16–21px) */}
-              <span className="block overflow-hidden pt-[0.2em] -mt-[0.2em] pb-[0.14em] -mb-[0.14em] mt-1.5 sm:mt-2">
+              <span className="block overflow-hidden mt-1.5 sm:mt-2 -mb-[0.12em]">
                 <motion.span
                   variants={{
                     hidden: { opacity: 0, y: reducedMotion ? "0%" : "92%" },
@@ -174,7 +174,7 @@ export default function HeroSlideCopy({
                       transition: { duration: 0.2, ease: EASE_EXIT },
                     },
                   }}
-                  className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
+                  className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pt-[0.12em] pb-[0.12em]"
                 >
                   <span className="home-serif italic font-normal text-[#E6D9B7] text-[clamp(1.375rem,2.4vw,2.25rem)] leading-[1.28] pr-1">
                     {slide.line2}

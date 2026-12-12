@@ -555,7 +555,7 @@ export default function ImmersiveDiscoverySection({
               </span>
 
               <span className="relative inline-block py-1 px-3">
-                <span className="block overflow-hidden pt-[0.26em] -mt-[0.18em] pb-[0.1em]">
+                <span className="block overflow-hidden -mt-[0.28em] -mb-[0.1em]">
                   <motion.span
                     initial={{ y: reducedMotion ? "0%" : "82%", opacity: 0 }}
                     whileInView={{ y: "0%", opacity: 1 }}
@@ -565,7 +565,7 @@ export default function ImmersiveDiscoverySection({
                       delay: 0.08,
                       ease: [0.22, 1, 0.36, 1],
                     }}
-                    className="block cinematic-condensed font-bold uppercase text-[#102832] text-shimmer-light is-shimmering text-[clamp(2.5rem,5.6vw,5.1rem)] leading-[1.16] tracking-[-0.015em]"
+                    className="block cinematic-condensed font-bold uppercase text-[#102832] text-shimmer-light is-shimmering text-[clamp(2.5rem,5.6vw,5.1rem)] leading-[1.24] pt-[0.3em] pb-[0.1em] tracking-[-0.015em]"
                   >
                     NHIỀU NHẤT
                   </motion.span>

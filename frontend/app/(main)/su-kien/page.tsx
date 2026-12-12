@@ -561,7 +561,7 @@ function EventsListContent() {
                   ease: EASING.entrance,
                 }}
                 style={{ textShadow: "0 8px 30px rgba(3,12,17,0.68)" }}
-                className="cinematic-condensed uppercase font-bold text-[#FFFDF5] text-[clamp(2.35rem,4.9vw,4.35rem)] leading-[1.02] tracking-[-0.02em]"
+                className="cinematic-condensed uppercase font-bold text-[#FFFDF5] text-[clamp(2.35rem,4.9vw,4.35rem)] leading-[1.18] tracking-[-0.02em]"
               >
                 Sự Kiện &amp; Lễ Hội{" "}
                 <span className="home-serif italic font-normal text-[#E6D9B7] normal-case whitespace-nowrap pr-2">

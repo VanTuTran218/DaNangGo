@@ -7,8 +7,10 @@ import type {
   ManagedItineraryUpdate,
 } from '@/types/itinerary';
 
+import { getApiBaseUrl } from './client';
+
 function getItineraryApiUrl(endpoint: string): string {
-  const base = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/$/, '');
+  const base = getApiBaseUrl();
   const prefix = base.endsWith('/api') ? base : `${base}/api`;
   return `${prefix}${endpoint}`;
 }

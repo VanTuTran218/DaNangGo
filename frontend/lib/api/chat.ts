@@ -1,11 +1,10 @@
 import type { ChatLocation, SendMessageResponse } from "@/types/chat";
+import { getApiBaseUrl } from "./client";
 import {
   readChatStream,
   ChatRequestError,
   type ChatProgress,
 } from "../chat-stream";
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 export async function sendChatMessage(
   message: string,
@@ -17,7 +16,7 @@ export async function sendChatMessage(
   } = {},
 ): Promise<SendMessageResponse> {
   const timeout = AbortSignal.timeout(45_000);
-  const res = await fetch(`${API_BASE_URL}/api/chat/message?stream=1`, {
+  const res = await fetch(`${getApiBaseUrl()}/api/chat/message?stream=1`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -50,7 +49,7 @@ export async function chatRequest<T>(
   path: string,
   options?: RequestInit,
 ): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}/api/chat${path}`, {
+  const response = await fetch(`${getApiBaseUrl()}/api/chat${path}`, {
     ...options,
     credentials: "include",
     headers: { "Content-Type": "application/json", ...options?.headers },

@@ -1,6 +1,19 @@
 import type { User, UserRole } from "@/types/user";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const CONFIGURED_API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
+
+export function getApiBaseUrl(): string {
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    const isLocalHost = host === "localhost" || host === "127.0.0.1";
+    // Trên domain deploy (vd: dananggo.me), luôn dùng same-origin (/api/* rewrite của Next.js)
+    // để HttpOnly cookie (access_token, refresh_token) nằm đúng trên domain hiện tại.
+    if (!isLocalHost) {
+      return "";
+    }
+  }
+  return CONFIGURED_API_BASE_URL;
+}
 
 export interface ApiEnvelope<T> {
   success: boolean;
@@ -55,7 +68,7 @@ export function mapApiUser(user: ApiUser): User {
   if (user.phone) mapped.phone = user.phone;
   if (user.avatarUrl) {
     mapped.avatarUrl = user.avatarUrl.startsWith('/')
-      ? `${API_BASE_URL.replace(/\/$/, '')}${user.avatarUrl}`
+      ? `${getApiBaseUrl()}${user.avatarUrl}`
       : user.avatarUrl;
   }
   if (user.birthday) mapped.birthday = user.birthday;
@@ -64,7 +77,7 @@ export function mapApiUser(user: ApiUser): User {
 }
 
 function apiUrl(path: string): string {
-  return `${API_BASE_URL.replace(/\/$/, "")}${path}`;
+  return `${getApiBaseUrl()}${path}`;
 }
 
 async function readEnvelope<T>(response: Response): Promise<ApiEnvelope<T>> {

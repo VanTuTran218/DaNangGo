@@ -131,7 +131,12 @@ export async function getAllPackagesAdminService(): Promise<SubscriptionPackageR
  */
 export async function updatePackageAdminService(
   packageId: number,
-  data: { isActive?: boolean | undefined; description?: string | null | undefined; name?: string | undefined }
+  data: {
+    isActive?: boolean | undefined;
+    description?: string | null | undefined;
+    name?: string | undefined;
+    price?: number | undefined;
+  }
 ): Promise<SubscriptionPackageRow> {
   const existing = await getPackageById(packageId);
   if (!existing) throw new AuthError(404, 'Không tìm thấy gói đăng ký.');

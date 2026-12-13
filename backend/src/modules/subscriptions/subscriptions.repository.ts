@@ -89,7 +89,12 @@ export async function getPackageById(packageId: number): Promise<SubscriptionPac
  */
 export async function updatePackage(
   packageId: number,
-  data: { isActive?: boolean | undefined; description?: string | null | undefined; name?: string | undefined }
+  data: {
+    isActive?: boolean | undefined;
+    description?: string | null | undefined;
+    name?: string | undefined;
+    price?: number | undefined;
+  }
 ): Promise<SubscriptionPackageRow | null> {
   const pool = getPool();
   const result = await pool.request()
@@ -97,11 +102,13 @@ export async function updatePackage(
     .input('isActive', sql.Bit, data.isActive !== undefined ? data.isActive : null)
     .input('description', sql.NVarChar(500), data.description !== undefined ? data.description : null)
     .input('name', sql.NVarChar(100), data.name !== undefined ? data.name : null)
+    .input('price', sql.BigInt, data.price !== undefined ? data.price : null)
     .query<SubscriptionPackageRow>(`
       UPDATE dbo.subscription_packages
       SET is_active = COALESCE(@isActive, is_active),
           description = COALESCE(@description, description),
           name = COALESCE(@name, name),
+          price = COALESCE(@price, price),
           updated_at = SYSUTCDATETIME()
       OUTPUT INSERTED.*
       WHERE package_id = @packageId;

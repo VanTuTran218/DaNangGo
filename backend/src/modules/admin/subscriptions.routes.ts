@@ -36,6 +36,7 @@ const rejectBodySchema = z.object({
 const updatePackageBodySchema = z.object({
   name: z.string().trim().min(2).max(100).optional(),
   description: z.string().trim().max(500).nullable().optional(),
+  price: z.coerce.number().int().min(1000, 'Giá gói tối thiểu 1.000 VNĐ.').max(100_000_000, 'Giá gói tối đa 100.000.000 VNĐ.').optional(),
   isActive: z.boolean().optional(),
 });
 

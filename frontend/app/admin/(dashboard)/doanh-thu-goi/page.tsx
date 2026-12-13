@@ -33,6 +33,7 @@ import {
   Eye,
   Filter,
   Package,
+  Pencil,
   RefreshCw,
   Search,
   SlidersHorizontal,
@@ -58,6 +59,9 @@ export default function AdminSubscriptionRevenuePage() {
   const [selectedSub, setSelectedSub] = useState<PartnerSubscriptionItem | null>(null);
   const [confirmingSub, setConfirmingSub] = useState<PartnerSubscriptionItem | null>(null);
   const [rejectingSub, setRejectingSub] = useState<PartnerSubscriptionItem | null>(null);
+  const [editingPkgId, setEditingPkgId] = useState<number | null>(null);
+  const [editingPrice, setEditingPrice] = useState<string>('');
+  const [savingPrice, setSavingPrice] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
   const exportingCsvRef = useRef(false);
@@ -148,6 +152,30 @@ export default function AdminSubscriptionRevenuePage() {
       reloadPackages();
     } catch (err: any) {
       showToast(err?.message || 'Không thể cập nhật trạng thái gói.', 'error');
+    }
+  };
+
+  const handleStartEditPrice = (pkg: SubscriptionPackage) => {
+    setEditingPkgId(pkg.package_id);
+    setEditingPrice(String(Number(pkg.price)));
+  };
+
+  const handleSavePackagePrice = async (pkg: SubscriptionPackage) => {
+    const parsedPrice = Number(editingPrice.replace(/[^\d]/g, ''));
+    if (!Number.isInteger(parsedPrice) || parsedPrice < 1000 || parsedPrice > 100_000_000) {
+      showToast('Giá gói phải là số nguyên từ 1.000 đến 100.000.000 VNĐ.', 'error');
+      return;
+    }
+    setSavingPrice(true);
+    try {
+      await adminUpdatePackage(pkg.package_id, { price: parsedPrice });
+      showToast(`Đã cập nhật giá ${pkg.name} thành ${parsedPrice.toLocaleString('vi-VN')} VNĐ.`);
+      setEditingPkgId(null);
+      reloadPackages();
+    } catch (err: any) {
+      showToast(err?.message || 'Không thể cập nhật giá gói.', 'error');
+    } finally {
+      setSavingPrice(false);
     }
   };
 
@@ -710,15 +738,60 @@ export default function AdminSubscriptionRevenuePage() {
                 </div>
 
                 <div className="py-2 space-y-1">
-                  <p className="text-2xl font-black text-gray-900">
-                    {Number(pkg.price).toLocaleString('vi-VN')} <span className="text-xs font-semibold">VNĐ</span>
-                  </p>
+                  {editingPkgId === pkg.package_id ? (
+                    <div className="space-y-2 py-1">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min={1000}
+                          max={100000000}
+                          step={1000}
+                          value={editingPrice}
+                          onChange={(e) => setEditingPrice(e.target.value)}
+                          className="w-full px-3 py-1.5 text-sm font-bold text-gray-900 border border-teal-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500"
+                          placeholder="Nhập giá (VNĐ)"
+                        />
+                        <span className="text-xs font-semibold text-gray-500 shrink-0">VNĐ</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={savingPrice}
+                          onClick={() => handleSavePackagePrice(pkg)}
+                          className="px-3 py-1.5 rounded-xl font-bold text-xs bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60 transition-colors"
+                        >
+                          {savingPrice ? 'Đang lưu...' : 'Lưu giá'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingPrice}
+                          onClick={() => setEditingPkgId(null)}
+                          className="px-3 py-1.5 rounded-xl font-bold text-xs bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors"
+                        >
+                          Hủy
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-2xl font-black text-gray-900">
+                      {Number(pkg.price).toLocaleString('vi-VN')} <span className="text-xs font-semibold">VNĐ</span>
+                    </p>
+                  )}
                   <p className="text-xs text-gray-500">Thời hạn: {pkg.duration_months} tháng sử dụng</p>
                   <p className="text-xs text-gray-600 mt-2">{pkg.description}</p>
                 </div>
 
-                <div className="mt-6 pt-4 border-t border-gray-100 flex items-center justify-between">
+                <div className="mt-6 pt-4 border-t border-gray-100 flex items-center justify-between gap-2 flex-wrap">
                   <button
+                    type="button"
+                    onClick={() => handleStartEditPrice(pkg)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs bg-teal-50 text-teal-700 hover:bg-teal-100 transition-colors"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    Sửa giá
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleTogglePackageStatus(pkg)}
                     className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-colors ${
                       pkg.is_active

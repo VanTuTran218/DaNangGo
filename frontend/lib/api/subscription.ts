@@ -84,7 +84,7 @@ export async function adminGetPackages(): Promise<SubscriptionPackage[]> {
  */
 export async function adminUpdatePackage(
   packageId: number,
-  data: { isActive?: boolean; description?: string | null; name?: string }
+  data: { isActive?: boolean; description?: string | null; name?: string; price?: number }
 ): Promise<SubscriptionPackage> {
   const res = await apiRequest<SubscriptionPackage>(`/api/admin/subscriptions/packages/${packageId}`, {
     method: 'PATCH',

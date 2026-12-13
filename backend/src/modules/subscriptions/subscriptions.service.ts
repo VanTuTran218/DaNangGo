@@ -108,7 +108,9 @@ export function formatSubscription(row: PartnerSubscriptionRow): FormattedSubscr
     contactPhone: row.contact_phone,
     partnerEmail: row.partner_email,
     partnerUserName: row.partner_user_name,
-    automaticConfirmationEnabled: Boolean(process.env.SEPAY_WEBHOOK_SECRET?.trim()),
+    automaticConfirmationEnabled: Boolean(
+      process.env.SEPAY_API_KEY?.trim() || process.env.SEPAY_WEBHOOK_SECRET?.trim()
+    ),
   };
 }
 

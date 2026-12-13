@@ -1,5 +1,7 @@
+import { createHmac } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { verifySePayWebhookAuth } from '../src/modules/subscriptions/sepay.routes';
 import {
   calculateRemainingDays,
   formatSubscription,
@@ -244,5 +246,54 @@ test('6. ĐỊNH DẠNG XUẤT CSV CHO DOANH THU VÀ ĐĂNG KÝ (UTF-8 BOM CHO E
     assert.ok(csvContent.startsWith('\uFEFF'), 'CSV phải có BOM UTF-8 để Excel mở không lỗi font tiếng Việt');
     assert.ok(csvContent.includes('Số tiền (VNĐ)'));
     assert.ok(csvContent.includes('Khách sạn Furama, Đà Nẵng'));
+  });
+});
+
+test('5. XÁC THỰC WEBHOOK SEPAY (API KEY & HMAC)', async (t) => {
+  const rawBody = Buffer.from('{"id":1,"transferType":"in","transferAmount":2000}', 'utf8');
+
+  await t.test('5.1. Chấp nhận Authorization: Apikey khớp SEPAY_API_KEY', () => {
+    const res = verifySePayWebhookAuth({
+      authorizationHeader: 'Apikey sepay-live-secret-123',
+      rawBody,
+      apiKey: 'sepay-live-secret-123',
+    });
+    assert.deepEqual(res, { ok: true });
+  });
+
+  await t.test('5.2. Từ chối Authorization: Apikey sai', () => {
+    const res = verifySePayWebhookAuth({
+      authorizationHeader: 'Apikey wrong-key',
+      rawBody,
+      apiKey: 'sepay-live-secret-123',
+    });
+    assert.equal(res.ok, false);
+    if (!res.ok) assert.equal(res.status, 401);
+  });
+
+  await t.test('5.3. Chấp nhận chữ ký HMAC-SHA256 hợp lệ', () => {
+    const nowSeconds = 1797148800;
+    const timestamp = String(nowSeconds);
+    const secret = 'hmac-secret-xyz';
+    const sig = `sha256=${createHmac('sha256', secret)
+      .update(Buffer.concat([Buffer.from(`${timestamp}.`, 'utf8'), rawBody]))
+      .digest('hex')}`;
+    const res = verifySePayWebhookAuth({
+      timestampHeader: timestamp,
+      signatureHeader: sig,
+      rawBody,
+      webhookSecret: secret,
+      nowSeconds,
+    });
+    assert.deepEqual(res, { ok: true });
+  });
+
+  await t.test('5.4. Trả 503 khi chưa cấu hình khóa SePay', () => {
+    const res = verifySePayWebhookAuth({
+      authorizationHeader: 'Apikey anything',
+      rawBody,
+    });
+    assert.equal(res.ok, false);
+    if (!res.ok) assert.equal(res.status, 503);
   });
 });

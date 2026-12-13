@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAsyncData } from '@/hooks/useAsyncData';
 import {
   getActivePackages,
@@ -65,6 +65,41 @@ export default function PartnerSubscriptionPage() {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
   };
+
+  // Tự động kiểm tra trạng thái thanh toán mỗi 4 giây khi đang mở popup QR
+  const pollingSubId = activeInstruction?.subscription.id || proofSubscription?.id || null;
+  const pollingPaymentStatus =
+    activeInstruction?.subscription.paymentStatus || proofSubscription?.paymentStatus || null;
+
+  useEffect(() => {
+    if (!pollingSubId || pollingPaymentStatus !== 'PENDING') return;
+    let cancelled = false;
+
+    const checkPaymentStatus = async () => {
+      try {
+        const list = await getMySubscriptions();
+        if (cancelled) return;
+        const matched = list.find((item) => item.id === pollingSubId);
+        if (matched && matched.paymentStatus === 'PAID') {
+          setActiveInstruction(null);
+          setProofSubscription(null);
+          setPaymentRefInput('');
+          setPaymentNoteInput('');
+          showToast('Thanh toán thành công! Gói dịch vụ của bạn đã được kích hoạt.');
+          reloadCurrent();
+          reloadHistory();
+        }
+      } catch {
+        // Bỏ qua lỗi mạng tạm thời trong lúc polling
+      }
+    };
+
+    const timer = setInterval(checkPaymentStatus, 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [pollingSubId, pollingPaymentStatus, reloadCurrent, reloadHistory]);
 
   const handleCopy = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -673,9 +708,19 @@ export default function PartnerSubscriptionPage() {
               }`}
             >
               {activeInstruction?.subscription.automaticConfirmationEnabled ||
-              proofSubscription?.automaticConfirmationEnabled
-                ? 'Backend đã có khóa xác thực webhook. Tự đối soát chỉ hoạt động nếu webhook SePay đã được tạo và trỏ đến hệ thống này. Hãy chuyển đúng số tiền và giữ nguyên nội dung chuyển khoản.'
-                : 'SePay chưa được cấu hình tự động. Sau khi chuyển khoản, giao dịch sẽ chờ Admin đối soát và xác nhận để kích hoạt gói.'}
+              proofSubscription?.automaticConfirmationEnabled ? (
+                <div className="space-y-1.5">
+                  <p>
+                    Hệ thống sẽ tự động kích hoạt gói ngay khi nhận được chuyển khoản đúng số tiền và nội dung. Trường hợp cần hỗ trợ, Admin vẫn có thể đối soát và duyệt thủ công.
+                  </p>
+                  <p className="inline-flex items-center gap-2 font-semibold text-[#008F89]">
+                    <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                    Đang tự động chờ xác nhận thanh toán...
+                  </p>
+                </div>
+              ) : (
+                'Sau khi chuyển khoản đúng số tiền và nội dung bên dưới, giao dịch sẽ chờ Admin đối soát và xác nhận để kích hoạt gói.'
+              )}
             </div>
 
             {(activeInstruction?.qrUrl || proofSubscription?.qrUrl) && (

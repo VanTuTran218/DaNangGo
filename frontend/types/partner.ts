@@ -69,6 +69,7 @@ export interface PartnerBooking {
   totalPrice: number;
   paymentMethod: PaymentMethod;
   status: BookingStatus;
+  note?: string;
   createdAt: string;
 }
 

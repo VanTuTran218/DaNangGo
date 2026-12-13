@@ -154,7 +154,7 @@ export async function getBookings(userId: number, statusFilter?: string | null, 
     const mm = String(dateVal.getMonth() + 1).padStart(2, '0');
     const dd = String(dateVal.getDate()).padStart(2, '0');
     const upperMethod = String(row.payment_method || '').toUpperCase();
-    const paymentMethod = upperMethod.includes('CASH') ? 'CASH' : 'TRANSFER';
+    const paymentMethod = !upperMethod || upperMethod.includes('CASH') ? 'CASH' : 'TRANSFER';
     const upperStatus = String(row.status || 'PENDING').toUpperCase();
     const status =
       upperStatus === 'CONFIRMED' || upperStatus === 'COMPLETED' || upperStatus === 'CANCELLED'
@@ -174,6 +174,7 @@ export async function getBookings(userId: number, statusFilter?: string | null, 
       totalPrice: Number(row.total_amount ?? 0),
       paymentMethod,
       status,
+      note: row.note || '',
       createdAt: row.created_at.toISOString(),
     };
   });

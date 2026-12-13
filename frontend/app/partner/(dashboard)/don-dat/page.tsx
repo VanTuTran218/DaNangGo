@@ -301,9 +301,17 @@ export default function PartnerBookingsPage() {
               <div className="flex justify-between gap-2">
                 <span className="text-[#68798A] font-medium">Phương thức:</span>
                 <span className="font-semibold">
-                  {selectedBooking.paymentMethod === 'TRANSFER' ? 'Chuyển khoản' : 'Tiền mặt'}
+                  {selectedBooking.paymentMethod === 'TRANSFER' ? 'Chuyển khoản' : 'Thanh toán tại cơ sở'}
                 </span>
               </div>
+              {selectedBooking.note && (
+                <div className="pt-2 border-t border-[#E2ECEC] space-y-1">
+                  <span className="text-[#68798A] font-medium block">Ghi chú của khách:</span>
+                  <p className="text-[#14233B] font-medium whitespace-pre-wrap bg-white p-2.5 rounded-xl border border-[#E2ECEC]">
+                    {selectedBooking.note}
+                  </p>
+                </div>
+              )}
             </div>
 
             <div className="flex justify-end pt-1">

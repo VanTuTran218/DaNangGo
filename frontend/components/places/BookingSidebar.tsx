@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Navigation,
@@ -13,6 +14,7 @@ import {
   CalendarCheck,
 } from 'lucide-react';
 import type { PlaceDetail } from '@/lib/api/places';
+import BookingRequestModal from './BookingRequestModal';
 
 interface BookingSidebarProps {
   place: PlaceDetail;
@@ -20,6 +22,9 @@ interface BookingSidebarProps {
 }
 
 export default function BookingSidebar({ place, onOpenMap }: BookingSidebarProps) {
+  const [bookingModalOpen, setBookingModalOpen] = useState(false);
+  const canRequestDirectBooking = Boolean(place.partner_id);
+
   const directionLabel =
     place.place_type === 'ACCOMMODATION'
       ? 'Chỉ đường đến nơi lưu trú'
@@ -27,8 +32,16 @@ export default function BookingSidebar({ place, onOpenMap }: BookingSidebarProps
         ? 'Chỉ đường đến điểm tham quan'
         : 'Chỉ đường đến quán';
 
-  const bookingLabel =
+  const directBookingLabel =
     place.place_type === 'ACCOMMODATION'
+      ? 'Đặt phòng qua DaNangGo'
+      : place.place_type === 'ATTRACTION'
+        ? 'Đặt vé qua DaNangGo'
+        : 'Đặt bàn qua DaNangGo';
+
+  const externalBookingLabel = canRequestDirectBooking
+    ? 'Đặt qua website / OTA'
+    : place.place_type === 'ACCOMMODATION'
       ? 'Đặt phòng trực tiếp'
       : place.place_type === 'ATTRACTION'
         ? 'Đặt vé trực tuyến'
@@ -79,17 +92,34 @@ export default function BookingSidebar({ place, onOpenMap }: BookingSidebarProps
               <span className="relative z-10">{directionLabel}</span>
             </motion.button>
 
-            {/* 2. NÚT ĐẶT BÀN / ĐẶT PHÒNG / ĐẶT VÉ (NẾU CÓ BOOKING_URL) */}
+            {/* 2. NÚT GỬI YÊU CẦU ĐẶT CHỖ TRỰC TIẾP QUA DANANGGO (NẾU CƠ SỞ CÓ ĐỐI TÁC QUẢN LÝ) */}
+            {canRequestDirectBooking ? (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.98 }}
+                onClick={() => setBookingModalOpen(true)}
+                className="luxury-btn-sweep w-full flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-full bg-[#CB712D] hover:bg-[#D97A32] border border-[#F6C89F]/40 text-white font-semibold uppercase tracking-[0.12em] text-xs shadow-[0_10px_24px_rgba(203,113,45,0.35)] transition-all text-center cursor-pointer"
+              >
+                <CalendarCheck size={15} />
+                <span>{directBookingLabel}</span>
+              </motion.button>
+            ) : null}
+
+            {/* 2B. NÚT LINK ĐẶT CHỖ NGOÀI (WEBSITE / OTA NẾU CÓ BOOKING_URL) */}
             {place.booking_url ? (
               <motion.a
                 whileTap={{ scale: 0.98 }}
                 href={place.booking_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="luxury-btn-sweep w-full flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-full bg-[#CB712D] hover:bg-[#D97A32] border border-[#F6C89F]/40 text-white font-semibold uppercase tracking-[0.12em] text-xs shadow-[0_10px_24px_rgba(203,113,45,0.35)] transition-all text-center"
+                className={
+                  canRequestDirectBooking
+                    ? 'w-full flex items-center justify-center gap-2 py-3 px-5 rounded-full border border-[#F6C89F]/40 hover:border-[#F6C89F]/80 bg-[#CB712D]/15 hover:bg-[#CB712D]/25 text-[#FFF8E9] font-semibold uppercase tracking-[0.1em] text-xs transition-all text-center'
+                    : 'luxury-btn-sweep w-full flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-full bg-[#CB712D] hover:bg-[#D97A32] border border-[#F6C89F]/40 text-white font-semibold uppercase tracking-[0.12em] text-xs shadow-[0_10px_24px_rgba(203,113,45,0.35)] transition-all text-center'
+                }
               >
                 <CalendarCheck size={15} />
-                <span>{bookingLabel}</span>
+                <span>{externalBookingLabel}</span>
                 <ExternalLink size={13} className="opacity-85" />
               </motion.a>
             ) : null}
@@ -176,7 +206,16 @@ export default function BookingSidebar({ place, onOpenMap }: BookingSidebarProps
           <span>Chỉ đường</span>
         </button>
 
-        {place.booking_url ? (
+        {canRequestDirectBooking ? (
+          <button
+            type="button"
+            onClick={() => setBookingModalOpen(true)}
+            className="flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-full bg-[#CB712D] active:scale-95 text-white font-semibold uppercase tracking-[0.1em] text-xs text-center cursor-pointer"
+          >
+            <CalendarCheck size={14} />
+            <span>{place.place_type === 'ACCOMMODATION' ? 'Đặt phòng' : 'Đặt chỗ'}</span>
+          </button>
+        ) : place.booking_url ? (
           <a
             href={place.booking_url}
             target="_blank"
@@ -196,6 +235,12 @@ export default function BookingSidebar({ place, onOpenMap }: BookingSidebarProps
           </a>
         ) : null}
       </div>
+
+      <BookingRequestModal
+        isOpen={bookingModalOpen}
+        onClose={() => setBookingModalOpen(false)}
+        place={place}
+      />
     </>
   );
 }

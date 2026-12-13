@@ -396,6 +396,7 @@ export interface PartnerBookingRow {
   visit_date: Date | null;
   num_guests: number | null;
   payment_method: string | null;
+  note: string | null;
 }
 
 export async function findBookingsByPartnerId(
@@ -430,6 +431,7 @@ export async function findBookingsByPartnerId(
       u.email AS user_email,
       b.total_amount,
       b.status,
+      b.note,
       b.created_at,
       (
         SELECT TOP (1) COALESCE(bi.check_in, bi.visit_date)

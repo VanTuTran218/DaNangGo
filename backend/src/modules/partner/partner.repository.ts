@@ -504,3 +504,32 @@ export async function updateBookingStatusByPartner(
   return true;
 }
 
+/**
+ * Đồng bộ nhất quán hồ sơ đối tác mẫu (doitac@dananggo.vn) với cơ sở Mì Hoành Thánh Tàu Bay.
+ * Chỉ chạy 1 lần khi hồ sơ vẫn còn tên mẫu cũ "DanangGo Luxury Boutique Hotel & Seafood"
+ * nên sẽ không ghi đè chỉnh sửa thủ công sau này.
+ */
+export async function syncDemoPartnerProfileConsistency(): Promise<number> {
+  const pool = getPool();
+  const result = await pool.request().query(`
+    UPDATE pp
+    SET
+      pp.business_name = N'Hộ Kinh Doanh Mì Hoành Thánh Tàu Bay',
+      pp.service_type = 'TABLE',
+      pp.address = N'215 Đường Trần Cao Vân, Xuân Hà, Thanh Khê, Đà Nẵng',
+      pp.tax_code = COALESCE(NULLIF(LTRIM(RTRIM(pp.tax_code)), ''), '0401826459')
+    FROM dbo.partner_profiles pp
+    INNER JOIN dbo.users u ON u.user_id = pp.user_id
+    WHERE u.email = 'doitac@dananggo.vn'
+      AND pp.business_name = N'DanangGo Luxury Boutique Hotel & Seafood'
+      AND EXISTS (
+        SELECT 1
+        FROM dbo.places p
+        WHERE p.partner_id = pp.partner_id
+          AND p.name = N'Mì Hoành Thánh Tàu Bay'
+      )
+  `);
+  return result.rowsAffected[0] ?? 0;
+}
+
+

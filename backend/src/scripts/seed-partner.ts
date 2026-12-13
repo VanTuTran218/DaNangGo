@@ -85,9 +85,10 @@ async function seedPartner() {
       .query(`
         UPDATE dbo.partner_profiles
         SET approval_status = 'APPROVED',
-            business_name = N'DanangGo Luxury Boutique Hotel & Seafood',
+            business_name = N'Hộ Kinh Doanh Mì Hoành Thánh Tàu Bay',
             service_type = 'TABLE',
-            address = N'120 Võ Nguyên Giáp, Phước Mỹ, Sơn Trà, Đà Nẵng',
+            tax_code = COALESCE(NULLIF(LTRIM(RTRIM(tax_code)), ''), '0401826459'),
+            address = N'215 Đường Trần Cao Vân, Xuân Hà, Thanh Khê, Đà Nẵng',
             contact_phone = '0905123456',
             approved_at = ISNULL(approved_at, GETDATE())
         WHERE partner_id = @partnerId
@@ -96,16 +97,17 @@ async function seedPartner() {
     console.log(`✨ Đang tạo hồ sơ đối tác (APPROVED)...`);
     const insertProfileRes = await pool.request()
       .input('userId', sql.Int, userId)
-      .input('businessName', sql.NVarChar(100), 'DanangGo Luxury Boutique Hotel & Seafood')
+      .input('businessName', sql.NVarChar(100), 'Hộ Kinh Doanh Mì Hoành Thánh Tàu Bay')
       .input('serviceType', sql.NVarChar(20), 'TABLE')
+      .input('taxCode', sql.VarChar(20), '0401826459')
       .input('contactPhone', sql.VarChar(20), '0905123456')
-      .input('address', sql.NVarChar(200), '120 Võ Nguyên Giáp, Phước Mỹ, Sơn Trà, Đà Nẵng')
+      .input('address', sql.NVarChar(200), '215 Đường Trần Cao Vân, Xuân Hà, Thanh Khê, Đà Nẵng')
       .query<{ partner_id: number }>(`
         INSERT INTO dbo.partner_profiles
-          (user_id, business_name, service_type, contact_phone, address, approval_status, approved_at, created_at)
+          (user_id, business_name, service_type, tax_code, contact_phone, address, approval_status, approved_at, created_at)
         OUTPUT INSERTED.partner_id
         VALUES
-          (@userId, @businessName, @serviceType, @contactPhone, @address, 'APPROVED', GETDATE(), GETDATE())
+          (@userId, @businessName, @serviceType, @taxCode, @contactPhone, @address, 'APPROVED', GETDATE(), GETDATE())
       `);
     partnerId = insertProfileRes.recordset[0].partner_id;
     console.log(`✅ Đã tạo partner profile thành công (Partner ID: ${partnerId})`);
@@ -119,9 +121,12 @@ async function seedPartner() {
     `);
 
   if (placeCheck.recordset[0].count === 0) {
-    // Thử liên kết một địa điểm chưa có chủ hoặc cập nhật địa điểm mẫu
+    // Ưu tiên liên kết đúng cơ sở Mì Hoành Thánh Tàu Bay (hoặc 1 cơ sở RESTAURANT chưa có chủ)
     const availablePlace = await pool.request().query<{ place_id: number }>(`
-      SELECT TOP 1 place_id FROM dbo.places WHERE partner_id IS NULL ORDER BY place_id
+      SELECT TOP 1 place_id
+      FROM dbo.places
+      WHERE partner_id IS NULL AND place_type = 'RESTAURANT'
+      ORDER BY CASE WHEN name = N'Mì Hoành Thánh Tàu Bay' THEN 0 ELSE 1 END, place_id
     `);
 
     if (availablePlace.recordset.length > 0) {

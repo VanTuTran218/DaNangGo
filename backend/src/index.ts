@@ -21,6 +21,7 @@ import categoriesRouter from './modules/categories/categories.routes';
 import menuItemsRouter from './modules/menu-items/menu-items.routes';
 import attractionsRouter from './modules/attractions/attractions.routes';
 import partnerRouter from './modules/partner/partner.routes';
+import { syncDemoPartnerProfileConsistency } from './modules/partner/partner.repository';
 import subscriptionsRouter from './modules/subscriptions/subscriptions.routes';
 import adminSubscriptionsRouter from './modules/admin/subscriptions.routes';
 import adminUsersRouter from './modules/admin/users.routes';
@@ -137,6 +138,15 @@ async function startServer() {
     await ensureEventsSchemaAndSeed().catch((err) => {
       console.warn('[Events] Khởi tạo schema sự kiện cảnh báo:', (err as Error)?.message);
     });
+    await syncDemoPartnerProfileConsistency()
+      .then((updated) => {
+        if (updated > 0) {
+          console.log('🏪 Đã đồng bộ hồ sơ đối tác mẫu khớp với cơ sở Mì Hoành Thánh Tàu Bay.');
+        }
+      })
+      .catch((err) => {
+        console.warn('[Partner] Đồng bộ hồ sơ đối tác mẫu cảnh báo:', (err as Error)?.message);
+      });
 
     // Khởi tạo bảng cache thời tiết và làm ấm bản tin Đà Nẵng định kỳ để không bao giờ gặp lỗi 429 khi demo/truy cập
     void warmUpWeatherCache().catch(() => {});

@@ -360,16 +360,10 @@ export default function PartnerSubscriptionPage() {
 
       {/* B. Bảng Giá Gói Đăng Ký */}
       <div id="pricing-section" className="space-y-6 pt-2">
-        <div className="text-center max-w-xl mx-auto space-y-1.5">
-          <span className="inline-block px-3 py-1 rounded-full bg-[#E9F8F5] border border-[#BDE8E0] text-[#008F89] text-[11px] font-bold uppercase tracking-wider">
-            Membership Đối Tác
-          </span>
+        <div className="text-center max-w-xl mx-auto">
           <h2 className="text-xl sm:text-2xl font-extrabold text-[#14233B]">
             Bảng giá gói đăng ký DaNangGo
           </h2>
-          <p className="text-xs sm:text-sm text-[#68798A]">
-            Giá niêm yết chính thức từ SQL Server. Thanh toán qua chuyển khoản ngân hàng và được Admin đối soát xác nhận.
-          </p>
         </div>
 
         {loadingPackages ? (

@@ -1,11 +1,34 @@
 import { AuthError } from '../auth/auth.errors';
-import { getUserForStatusChange, listUsers, updateUserStatus } from './users.repository';
+import {
+  getUserForStatusChange,
+  listUserRegistrationTimestamps,
+  listUsers,
+  updateUserStatus,
+} from './users.repository';
+import { buildDailyUserStats, type DailyUserStat } from './users-stats';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export async function adminListUsers(input: {
   page: number; limit: number; role?: string; status?: string; search?: string;
 }) {
   const result = await listUsers(input);
   return { ...result, totalPages: Math.ceil(result.total / input.limit) };
+}
+
+export async function adminGetUserDailyStats(input: {
+  days: number;
+  role?: string;
+  now?: Date;
+}): Promise<DailyUserStat[]> {
+  const now = input.now ?? new Date();
+  // Buffer thêm 1 ngày để không sót ranh giới UTC và UTC+7 (Asia/Ho_Chi_Minh).
+  const sinceUtc = new Date(now.getTime() - (input.days + 1) * DAY_MS);
+  const timestamps = await listUserRegistrationTimestamps({
+    role: input.role,
+    sinceUtc,
+  });
+  return buildDailyUserStats(timestamps, { days: input.days, now });
 }
 
 export async function adminChangeUserStatus(id: number, adminId: number, status: 'ACTIVE' | 'LOCKED') {

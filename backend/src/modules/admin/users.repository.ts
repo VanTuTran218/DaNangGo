@@ -41,6 +41,24 @@ export async function getUserForStatusChange(id: number): Promise<{ id: number; 
   return result.recordset[0] ?? null;
 }
 
+export async function listUserRegistrationTimestamps(input: {
+  role?: string;
+  sinceUtc: Date;
+}): Promise<Date[]> {
+  const pool = getPool();
+  const result = await pool.request()
+    .input('role', sql.VarChar(30), input.role ?? null)
+    .input('sinceUtc', sql.DateTime2, input.sinceUtc)
+    .query<{ createdAt: Date }>(`
+      SELECT u.created_at AS createdAt
+      FROM dbo.users u
+      JOIN dbo.roles r ON r.role_id = u.role_id
+      WHERE (@role IS NULL OR UPPER(r.role_name) = UPPER(@role))
+        AND u.created_at >= @sinceUtc
+    `);
+  return result.recordset.map((row) => row.createdAt);
+}
+
 export async function updateUserStatus(id: number, status: 'ACTIVE' | 'LOCKED'): Promise<AdminUserRecord | null> {
   const result = await getPool().request()
     .input('id', sql.Int, id).input('status', sql.VarChar(20), status)

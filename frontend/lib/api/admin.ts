@@ -14,63 +14,117 @@ import type {
 } from "@/types/admin";
 
 import { apiPost, apiRequest } from "./client";
+import { buildDailyUserStats } from "@/lib/admin-stats";
 
-import {
-  mockAdminUsers,
-  mockAdminPartners,
-  mockAdminPlaces,
-  mockAdminReviews,
-  mockAdminTodos,
-  mockDailyUserStats,
-} from "@/lib/mock/admin";
+import { mockAdminPlaces } from "@/lib/mock/admin";
 function delay(ms = 400) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// GET /api/admin/stats
-export async function getAdminDashboardStats(): Promise<AdminDashboardStats> {
-  try {
-    const [places, partners, reviews, surveys] = await Promise.all([
-      getAdminPlaces().catch(() => mockAdminPlaces),
-      getAdminPartners().catch(() => mockAdminPartners),
-      getAdminReviews().catch(() => [] as AdminReviewItem[]),
-      getAdminSurveys(),
-    ]);
-    return {
-      totalUsers: mockAdminUsers.length,
-      totalPartners: partners.length,
-      pendingPartners: partners.filter((p) => p.status === "PENDING").length,
-      pendingPlaces: places.filter((p) => p.status === "PENDING").length,
-      totalPlaces: places.length,
-      totalReviews: reviews.length,
-      totalSurveys: surveys.length,
-    };
-  } catch {
-    await delay();
-    return {
-      totalUsers: mockAdminUsers.length,
-      totalPartners: mockAdminPartners.length,
-      pendingPartners: mockAdminPartners.filter((p) => p.status === "PENDING")
-        .length,
-      pendingPlaces: mockAdminPlaces.filter((p) => p.status === "PENDING")
-        .length,
-      totalPlaces: mockAdminPlaces.length,
-      totalReviews: mockAdminReviews.length,
-      totalSurveys: 0,
-    };
+async function getAdminUsersCount(params?: {
+  role?: string;
+  status?: string;
+}): Promise<number> {
+  const query = new URLSearchParams({ page: "1", limit: "1" });
+  if (params?.role && params.role !== "ALL") query.set("role", params.role);
+  if (params?.status && params.status !== "ALL")
+    query.set("status", params.status);
+
+  const response = await apiRequest<unknown[]>(
+    `/api/admin/users?${query.toString()}`,
+    {},
+    { allowMissingSuccess: true },
+  );
+  if (typeof response.pagination?.total !== "number") {
+    throw new Error("Phản hồi tổng số người dùng không hợp lệ.");
   }
+  return response.pagination.total;
 }
 
-// TODO: GET /api/admin/stats/users-chart
-export async function getAdminUserDailyStats(): Promise<DailyUserStat[]> {
-  await delay();
-  return [...mockDailyUserStats];
+// Thống kê tổng quan Dashboard Admin từ dữ liệu thực
+export async function getAdminDashboardStats(): Promise<AdminDashboardStats> {
+  const [totalUsers, places, partners, reviews, surveys] = await Promise.all([
+    getAdminUsersCount({ role: "USER" }),
+    getAdminPlaces(),
+    getAdminPartners(),
+    getAdminReviews().catch(() => [] as AdminReviewItem[]),
+    getAdminSurveys().catch(() => [] as AdminSurveyItem[]),
+  ]);
+  return {
+    totalUsers,
+    totalPartners: partners.length,
+    pendingPartners: partners.filter((p) => p.status === "PENDING").length,
+    pendingPlaces: places.filter((p) => p.status === "PENDING").length,
+    totalPlaces: places.length,
+    totalReviews: reviews.length,
+    totalSurveys: surveys.length,
+  };
 }
 
-// TODO: GET /api/admin/todos
+// GET /api/admin/users/daily-stats — Thống kê người dùng mới theo 7 ngày gần nhất (giờ Việt Nam)
+export async function getAdminUserDailyStats(
+  days = 7,
+): Promise<DailyUserStat[]> {
+  try {
+    const query = new URLSearchParams({
+      days: String(days),
+      role: "USER",
+    });
+    const response = await apiRequest<DailyUserStat[]>(
+      `/api/admin/users/daily-stats?${query.toString()}`,
+    );
+    if (Array.isArray(response.data)) {
+      return response.data;
+    }
+  } catch {
+    // Fallback tính trực tiếp từ danh sách người dùng thật nếu backend chưa có route mới
+  }
+
+  const users = await getAdminUsers({ role: "USER" });
+  return buildDailyUserStats(
+    users.map((user) => user.createdAt),
+    { days },
+  );
+}
+
+// Danh sách việc cần xử lý thực tế (đối tác chờ duyệt, địa điểm chờ duyệt, đánh giá chờ duyệt)
 export async function getAdminTodos(): Promise<AdminTodoItem[]> {
-  await delay();
-  return [...mockAdminTodos];
+  const [pendingPartners, pendingPlaces, pendingReviews] = await Promise.all([
+    getAdminPartners({ status: "PENDING" }).catch(() => [] as AdminPartnerItem[]),
+    getAdminPlaces({ status: "PENDING" }).catch(() => [] as AdminPlaceItem[]),
+    getAdminReviews({ status: "PENDING" }).catch(() => [] as AdminReviewItem[]),
+  ]);
+
+  const todos: AdminTodoItem[] = [
+    ...pendingPartners.map((partner) => ({
+      id: `partner-${partner.id}`,
+      type: "PENDING_PARTNER" as const,
+      title: "Duyệt hồ sơ đối tác mới",
+      description: `${partner.businessName} đang chờ xét duyệt.`,
+      targetId: partner.id,
+      createdAt: partner.createdAt,
+    })),
+    ...pendingPlaces.map((place) => ({
+      id: `place-${place.id}`,
+      type: "PENDING_PLACE" as const,
+      title: "Duyệt địa điểm mới",
+      description: `${place.name} đang chờ xét duyệt.`,
+      targetId: place.id,
+      createdAt: place.createdAt,
+    })),
+    ...pendingReviews.map((review) => ({
+      id: `review-${review.id}`,
+      type: "REPORTED_REVIEW" as const,
+      title: "Duyệt đánh giá chờ xử lý",
+      description: `Đánh giá của ${review.userName} tại ${review.placeName} đang chờ kiểm duyệt.`,
+      targetId: review.id,
+      createdAt: review.createdAt,
+    })),
+  ];
+
+  return todos.sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  );
 }
 
 export async function getAdminUsers(params?: {

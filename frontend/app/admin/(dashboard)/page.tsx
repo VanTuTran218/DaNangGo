@@ -9,7 +9,7 @@ import Link from 'next/link';
 
 export default function AdminDashboardPage() {
   const { data: stats, loading: loadingStats, error: errorStats, reload: reloadStats } = useAsyncData(getAdminDashboardStats);
-  const { data: userChart, loading: loadingChart } = useAsyncData(getAdminUserDailyStats);
+  const { data: userChart, loading: loadingChart, error: errorChart, reload: reloadChart } = useAsyncData(getAdminUserDailyStats);
   const { data: todos, loading: loadingTodos } = useAsyncData(getAdminTodos);
 
   if (errorStats) {
@@ -27,7 +27,7 @@ export default function AdminDashboardPage() {
   }
 
   const statCards = [
-    { title: 'Tổng người dùng', value: stats?.totalUsers ?? 0, icon: Users, color: 'text-blue-600 bg-blue-50' },
+    { title: 'Tổng người dùng', value: stats?.totalUsers ?? 0, icon: Users, color: 'text-blue-600 bg-blue-50', href: '/admin/nguoi-dung' },
     { title: 'Tổng đối tác', value: stats?.totalPartners ?? 0, icon: Building2, color: 'text-teal-600 bg-teal-50', href: '/admin/doi-tac' },
     { title: 'Đối tác chờ duyệt', value: stats?.pendingPartners ?? 0, icon: Clock, color: 'text-amber-600 bg-amber-50', href: '/admin/doi-tac' },
     { title: 'Cơ sở quán chờ duyệt', value: stats?.pendingPlaces ?? 0, icon: Store, color: 'text-orange-600 bg-orange-50', href: '/admin/dia-diem?status=PENDING' },
@@ -76,6 +76,16 @@ export default function AdminDashboardPage() {
         <div className="lg:col-span-2">
           {loadingChart ? (
             <SkeletonTable rows={4} cols={1} />
+          ) : errorChart ? (
+            <div className="p-6 bg-red-50 rounded-2xl border border-red-200 text-red-700">
+              <p className="font-semibold mb-2 text-sm" role="alert">{errorChart}</p>
+              <button
+                onClick={reloadChart}
+                className="px-4 py-2 bg-red-600 text-white rounded-xl font-semibold text-xs hover:bg-red-700"
+              >
+                Thử lại
+              </button>
+            </div>
           ) : (
             <ColumnChart
               data={userChart || []}

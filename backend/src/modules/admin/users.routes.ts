@@ -2,10 +2,21 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth, requireRole } from '../../middleware/auth.middleware';
 import { AuthError } from '../auth/auth.errors';
-import { adminChangeUserStatus, adminListUsers } from './users.service';
+import { adminChangeUserStatus, adminGetUserDailyStats, adminListUsers } from './users.service';
 
 const router = Router();
 router.use(requireAuth('ADMIN'), requireRole('ADMIN'));
+
+router.get('/daily-stats', async (req, res) => {
+  const query = z.object({
+    days: z.coerce.number().int().min(1).max(30).default(7),
+    role: z.string().trim().default('USER'),
+  }).safeParse(req.query);
+  if (!query.success) throw new AuthError(400, 'Tham số thống kê không hợp lệ.');
+  const role = query.data.role.toUpperCase() === 'ALL' ? undefined : query.data.role;
+  const data = await adminGetUserDailyStats({ days: query.data.days, role });
+  res.json({ success: true, data });
+});
 
 router.get('/', async (req, res) => {
   const query = z.object({

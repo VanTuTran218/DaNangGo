@@ -23,6 +23,7 @@ import attractionsRouter from './modules/attractions/attractions.routes';
 import partnerRouter from './modules/partner/partner.routes';
 import bookingsRouter from './modules/bookings/bookings.routes';
 import { syncDemoPartnerProfileConsistency } from './modules/partner/partner.repository';
+import { polishDemoData } from './modules/admin/demo-data-polish';
 import subscriptionsRouter from './modules/subscriptions/subscriptions.routes';
 import adminSubscriptionsRouter from './modules/admin/subscriptions.routes';
 import adminUsersRouter from './modules/admin/users.routes';
@@ -148,6 +149,13 @@ async function startServer() {
       })
       .catch((err) => {
         console.warn('[Partner] Đồng bộ hồ sơ đối tác mẫu cảnh báo:', (err as Error)?.message);
+      });
+    await polishDemoData()
+      .then(() => {
+        console.log('✨ Đã làm sạch và đồng bộ dữ liệu demo cho Admin & Partner Dashboard.');
+      })
+      .catch((err) => {
+        console.warn('[DemoData] Làm sạch dữ liệu demo cảnh báo:', (err as Error)?.message);
       });
 
     // Khởi tạo bảng cache thời tiết và làm ấm bản tin Đà Nẵng định kỳ để không bao giờ gặp lỗi 429 khi demo/truy cập

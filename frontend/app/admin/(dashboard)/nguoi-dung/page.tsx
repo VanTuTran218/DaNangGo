@@ -81,7 +81,10 @@ export default function AdminUsersPage() {
       key: 'createdAt',
       header: 'Ngày tạo',
       sortable: true,
-      render: (u) => new Date(u.createdAt).toLocaleDateString('vi-VN'),
+      render: (u) =>
+        new Date(u.createdAt).toLocaleDateString('vi-VN', {
+          timeZone: 'Asia/Ho_Chi_Minh',
+        }),
     },
     {
       key: 'actions',
@@ -187,7 +190,12 @@ export default function AdminUsersPage() {
               <p><span className="font-semibold text-gray-500">SĐT:</span> {selectedUser.phone || 'Chưa cập nhật'}</p>
               <p><span className="font-semibold text-gray-500">Vai trò:</span> {selectedUser.role}</p>
               <p><span className="font-semibold text-gray-500">Trạng thái:</span> <StatusBadge status={selectedUser.status} /></p>
-              <p><span className="font-semibold text-gray-500">Ngày tạo:</span> {new Date(selectedUser.createdAt).toLocaleString('vi-VN')}</p>
+              <p>
+                <span className="font-semibold text-gray-500">Ngày tạo:</span>{' '}
+                {new Date(selectedUser.createdAt).toLocaleString('vi-VN', {
+                  timeZone: 'Asia/Ho_Chi_Minh',
+                })}
+              </p>
             </div>
             <div className="flex justify-end pt-2">
               <button

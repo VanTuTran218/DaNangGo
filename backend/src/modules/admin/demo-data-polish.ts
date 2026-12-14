@@ -158,6 +158,15 @@ export async function polishDemoData(): Promise<void> {
       .query(`UPDATE dbo.users SET full_name = @fullName WHERE email = @email`);
   }
 
+  // Xóa SĐT giả (09052110xx / 09053210xx) từng bị gán nhầm lên tài khoản người dùng thật
+  await pool.request().query(`
+    UPDATE dbo.users
+    SET phone = NULL
+    WHERE email NOT LIKE '%@ranking.dananggo.test'
+      AND (public_id IS NULL OR public_id NOT LIKE N'KH-DNG-26%')
+      AND (phone LIKE '09052110%' OR phone LIKE '09053210%')
+  `);
+
   // 1. Làm sạch tên hiển thị CHỈ của các tài khoản "[Mẫu Ranking]" (dùng CHARINDEX thay vì LIKE [..])
   const rankingUsers = await pool.request().query<{ user_id: number; full_name: string; email: string }>(`
     SELECT user_id, full_name, email

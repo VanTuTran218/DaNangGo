@@ -59,22 +59,8 @@ export default function ProfilePage() {
   const tierInfo = isVip ? TIER_CONFIG[user.membership.tier] : TIER_CONFIG.None;
   const headerGradient = isVip ? tierInfo.gradient : "from-slate-700 to-slate-900";
 
-  const activateVip = async () => {
-    setActivatingVip(true);
-    // Mock API call
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    updateUser({
-      membership: {
-        isVip: true,
-        tier: "Silver",
-        points: 0,
-        nextTierPoints: 1000,
-        joinedAt: new Date().toISOString(),
-      },
-    });
-    setActivatingVip(false);
-    setShowConfetti(true);
-    setTimeout(() => setShowConfetti(false), 5000);
+  const activateVip = () => {
+    router.push("/vip");
   };
 
   const joinedMonth = new Date(user.createdAt).getMonth() + 1;

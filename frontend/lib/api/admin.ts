@@ -142,6 +142,7 @@ export async function getAdminUsers(params?: {
     id: number;
     name: string;
     email: string;
+    phone?: string | null;
     role: AdminUserItem["role"];
     status: AdminUserItem["status"];
     createdAt: string;
@@ -161,7 +162,11 @@ export async function getAdminUsers(params?: {
       throw new Error("Phản hồi danh sách người dùng không hợp lệ.");
     }
     users.push(
-      ...response.data.map((user) => ({ ...user, id: String(user.id) })),
+      ...response.data.map((user) => ({
+        ...user,
+        id: String(user.id),
+        phone: user.phone ?? undefined,
+      })),
     );
     totalPages = response.pagination.totalPages;
     page += 1;

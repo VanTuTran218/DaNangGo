@@ -98,6 +98,9 @@ export function requireAuth(sessionType: 'USER' | 'ADMIN' = 'USER'): RequestHand
       }
       const authDetails = await getAccountAuthDetails(userId);
       if (!authDetails) throw new AuthError(401, 'Phiên đăng nhập không còn hiệu lực.');
+      if (String(authDetails.status).toUpperCase() === 'LOCKED') {
+        throw new AuthError(403, 'Tài khoản của bạn đã bị khóa bởi quản trị viên.');
+      }
       res.locals.authUserId = userId;
       res.locals.authRole = authDetails.role;
       if (authDetails.partnerId) {

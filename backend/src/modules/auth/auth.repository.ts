@@ -163,11 +163,11 @@ export async function createAccount(input: {
       .input('passwordHash', sql.VarChar(255), input.passwordHash)
       .query<{ user_id: number }>(`
         INSERT INTO dbo.users
-          (public_id, role_id, full_name, email, phone, password_hash, status, email_verified, failed_login_count)
+          (public_id, role_id, full_name, email, phone, password_hash, status, email_verified, failed_login_count, created_at)
         OUTPUT INSERTED.user_id
         VALUES (@publicId, @roleId, @name, @email, @phone, @passwordHash,
                 CASE WHEN @role = 'PARTNER' THEN 'ACTIVE' ELSE 'ACTIVE' END,
-                0, 0)
+                0, 0, SYSUTCDATETIME())
       `);
     const userId = inserted.recordset[0]?.user_id;
     if (!userId) throw new Error('Không nhận được user_id vừa tạo.');
@@ -212,9 +212,9 @@ export async function insertAdminAccount(input: {
     .input('passwordHash', sql.VarChar(255), input.passwordHash)
     .query(`
       INSERT INTO dbo.users
-        (public_id, role_id, full_name, email, password_hash, status, email_verified, failed_login_count)
+        (public_id, role_id, full_name, email, password_hash, status, email_verified, failed_login_count, created_at)
       VALUES
-        (@publicId, @roleId, @name, @email, @passwordHash, 'ACTIVE', 1, 0)
+        (@publicId, @roleId, @name, @email, @passwordHash, 'ACTIVE', 1, 0, SYSUTCDATETIME())
     `);
 }
 

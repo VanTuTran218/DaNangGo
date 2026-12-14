@@ -596,6 +596,7 @@ export function getAccountRecord(userId: number): Promise<AuthAccountRecord | nu
 
 export async function getAccountAuthDetails(userId: number): Promise<{
   role: AccountRole;
+  status: string;
   partnerId?: number | null;
   approvalStatus?: string | null;
 } | null> {
@@ -603,6 +604,7 @@ export async function getAccountAuthDetails(userId: number): Promise<{
   if (!account) return null;
   return {
     role: mapRoleName(account.role_name),
+    status: account.status,
     partnerId: account.partner_id,
     approvalStatus: account.approval_status,
   };

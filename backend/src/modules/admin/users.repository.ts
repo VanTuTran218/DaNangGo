@@ -4,6 +4,7 @@ export interface AdminUserRecord {
   id: number;
   name: string;
   email: string;
+  phone: string | null;
   role: string;
   status: string;
   createdAt: Date;
@@ -25,7 +26,7 @@ export async function listUsers(input: {
     .input('offset', sql.Int, (input.page - 1) * input.limit)
     .input('limit', sql.Int, input.limit)
     .query<AdminUserRecord>(`
-      SELECT u.user_id AS id, u.full_name AS name, u.email, UPPER(r.role_name) AS role,
+      SELECT u.user_id AS id, u.full_name AS name, u.email, u.phone, UPPER(r.role_name) AS role,
         u.status, u.created_at AS createdAt
       FROM dbo.users u JOIN dbo.roles r ON r.role_id = u.role_id
       WHERE ${where.join(' AND ')}
@@ -64,7 +65,7 @@ export async function updateUserStatus(id: number, status: 'ACTIVE' | 'LOCKED'):
     .input('id', sql.Int, id).input('status', sql.VarChar(20), status)
     .query<AdminUserRecord>(`
       UPDATE dbo.users SET status = @status, updated_at = SYSDATETIME() WHERE user_id = @id;
-      SELECT u.user_id AS id, u.full_name AS name, u.email, UPPER(r.role_name) AS role,
+      SELECT u.user_id AS id, u.full_name AS name, u.email, u.phone, UPPER(r.role_name) AS role,
         u.status, u.created_at AS createdAt
       FROM dbo.users u JOIN dbo.roles r ON r.role_id = u.role_id WHERE u.user_id = @id;`);
   return result.recordset[0] ?? null;

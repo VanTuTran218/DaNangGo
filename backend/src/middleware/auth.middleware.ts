@@ -25,37 +25,26 @@ export function requireAuth(sessionType: 'USER' | 'ADMIN' = 'USER'): RequestHand
     const cookies = req.cookies as Record<string, string> | undefined;
     const authHeader = req.headers.authorization;
     const headerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : undefined;
-    let effectiveSession = sessionType;
-    let token: string | undefined;
+    let effectiveSession: 'USER' | 'ADMIN' = sessionType;
 
-    if (sessionType === 'ADMIN' && cookies?.admin_access) {
-      token = cookies.admin_access;
-      effectiveSession = 'ADMIN';
-    } else if (cookies?.access_token) {
-      token = cookies.access_token;
-      effectiveSession = 'USER';
-    } else if (cookies?.admin_access) {
-      token = cookies.admin_access;
-      effectiveSession = 'ADMIN';
-    } else if (headerToken) {
-      token = headerToken;
-    }
+    // Cô lập tuyệt đối cookie phiên ADMIN và USER/PARTNER để đăng nhập song song không đè phiên nhau
+    const preferredAccessCookie = sessionType === 'ADMIN' ? cookies?.admin_access : cookies?.access_token;
+    const preferredRefreshCookie = sessionType === 'ADMIN' ? cookies?.admin_refresh : cookies?.refresh_token;
+    let token: string | undefined = preferredAccessCookie || headerToken;
 
-    // Tự động làm mới phiên đăng nhập nếu access cookie hết hạn nhưng vẫn còn refresh cookie
-    if (!token && (cookies?.admin_refresh || cookies?.refresh_token)) {
+    // Tự động làm mới đúng loại phiên nếu access cookie hết hạn nhưng vẫn còn refresh cookie tương ứng
+    if (!token && preferredRefreshCookie) {
       try {
-        const refreshCookie = cookies.admin_refresh || cookies.refresh_token;
-        const refType = cookies.admin_refresh ? 'ADMIN' : 'USER';
-        const newSession = await refreshSession(refreshCookie, refType, {
+        const newSession = await refreshSession(preferredRefreshCookie, sessionType, {
           userAgent: req.get('user-agent') ?? null,
           ip: req.ip ?? null,
         });
         token = newSession.accessToken;
-        effectiveSession = refType;
-        const accessName = refType === 'ADMIN' ? 'admin_access' : 'access_token';
-        const refreshName = refType === 'ADMIN' ? 'admin_refresh' : 'refresh_token';
+        effectiveSession = sessionType;
+        const accessName = sessionType === 'ADMIN' ? 'admin_access' : 'access_token';
+        const refreshName = sessionType === 'ADMIN' ? 'admin_refresh' : 'refresh_token';
         const isProd = process.env.NODE_ENV === 'production';
-        const accessMaxAge = isProd ? 15 * 60 * 1000 : 24 * 60 * 60 * 1000;
+        const accessMaxAge = isProd ? 2 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
         res.cookie(accessName, newSession.accessToken, { httpOnly: true, sameSite: 'lax', secure: isProd, path: '/', maxAge: accessMaxAge });
         res.cookie(refreshName, newSession.refreshToken, { httpOnly: true, sameSite: 'lax', secure: isProd, path: '/' });
       } catch {
@@ -89,20 +78,18 @@ export function requireAuth(sessionType: 'USER' | 'ADMIN' = 'USER'): RequestHand
           const fallbackSession = effectiveSession === 'ADMIN' ? 'USER' : 'ADMIN';
           userId = await verifyAccessToken(token, fallbackSession);
           effectiveSession = fallbackSession;
-        } else if (cookies?.admin_refresh || cookies?.refresh_token) {
-          // Token cookie đã hết hạn -> tự động dùng refresh token lấy token mới
-          const refreshCookie = cookies.admin_refresh || cookies.refresh_token;
-          const refType = cookies.admin_refresh ? 'ADMIN' : 'USER';
-          const newSession = await refreshSession(refreshCookie, refType, {
+        } else if (preferredRefreshCookie) {
+          // Token cookie đã hết hạn -> tự động dùng đúng refresh token của phiên đó lấy token mới
+          const newSession = await refreshSession(preferredRefreshCookie, sessionType, {
             userAgent: req.get('user-agent') ?? null,
             ip: req.ip ?? null,
           });
-          userId = await verifyAccessToken(newSession.accessToken, refType);
-          effectiveSession = refType;
-          const accessName = refType === 'ADMIN' ? 'admin_access' : 'access_token';
-          const refreshName = refType === 'ADMIN' ? 'admin_refresh' : 'refresh_token';
+          userId = await verifyAccessToken(newSession.accessToken, sessionType);
+          effectiveSession = sessionType;
+          const accessName = sessionType === 'ADMIN' ? 'admin_access' : 'access_token';
+          const refreshName = sessionType === 'ADMIN' ? 'admin_refresh' : 'refresh_token';
           const isProd = process.env.NODE_ENV === 'production';
-          const accessMaxAge = isProd ? 15 * 60 * 1000 : 24 * 60 * 60 * 1000;
+          const accessMaxAge = isProd ? 2 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
           res.cookie(accessName, newSession.accessToken, { httpOnly: true, sameSite: 'lax', secure: isProd, path: '/', maxAge: accessMaxAge });
           res.cookie(refreshName, newSession.refreshToken, { httpOnly: true, sameSite: 'lax', secure: isProd, path: '/' });
         } else {

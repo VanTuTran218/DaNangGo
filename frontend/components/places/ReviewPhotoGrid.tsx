@@ -14,11 +14,13 @@ export default function ReviewPhotoGrid({
   disabled?: boolean;
 }) {
   const [sources, setSources] = useState<Record<number, string>>({});
+  const [failed, setFailed] = useState<Record<number, boolean>>({});
 
   useEffect(() => {
     let disposed = false;
     const objectUrls: string[] = [];
     setSources({});
+    setFailed({});
     // Gửi cookie phiên để chủ review/admin tải được ảnh riêng tư, rồi thu hồi blob URL khi đổi danh sách.
     void Promise.all(
       images.map(async (image) => {
@@ -26,7 +28,12 @@ export default function ReviewPhotoGrid({
           const response = await fetch(image.image_url, {
             credentials: "include",
           });
-          if (!response.ok) return;
+          if (!response.ok) {
+            if (!disposed) {
+              setFailed((current) => ({ ...current, [image.image_id]: true }));
+            }
+            return;
+          }
           const url = URL.createObjectURL(await response.blob());
           if (disposed) {
             URL.revokeObjectURL(url);
@@ -35,7 +42,9 @@ export default function ReviewPhotoGrid({
           objectUrls.push(url);
           setSources((current) => ({ ...current, [image.image_id]: url }));
         } catch {
-          /* Hiển thị trạng thái lỗi tại thumbnail. */
+          if (!disposed) {
+            setFailed((current) => ({ ...current, [image.image_id]: true }));
+          }
         }
       }),
     );
@@ -60,10 +69,12 @@ export default function ReviewPhotoGrid({
               loading="lazy"
               className="h-full w-full object-cover"
             />
-          ) : (
+          ) : failed[image.image_id] ? (
             <span className="flex h-full w-full items-center justify-center px-1 text-center text-xs text-gray-500">
               Không tải được ảnh
             </span>
+          ) : (
+            <div className="h-full w-full animate-pulse bg-slate-200" />
           )}
           {onRemove ? (
             <button

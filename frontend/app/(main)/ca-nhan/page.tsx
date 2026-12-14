@@ -10,6 +10,7 @@ import BasicInfoForm from "@/components/profile/BasicInfoForm";
 import ChangePasswordForm from "@/components/profile/ChangePasswordForm";
 import MyReviews from "@/components/profile/MyReviews";
 import FavoritePlacesTab from "@/components/profile/FavoritePlacesTab";
+import MyBookingsTab from "@/components/profile/MyBookingsTab";
 
 // Mock confetti effect
 const Confetti = () => (
@@ -137,6 +138,7 @@ export default function ProfilePage() {
               <div className="flex border-b overflow-x-auto scrollbar-hide">
                 {[
                   { id: "info", label: "Thông tin cá nhân" },
+                  { id: "bookings", label: "Lịch sử đặt chỗ" },
                   { id: "saved", label: "Lịch trình đã lưu" },
                   { id: "favorites", label: "Địa điểm đã lưu" },
                   { id: "reviews", label: "Lịch sử đánh giá" },
@@ -161,6 +163,7 @@ export default function ProfilePage() {
                     <ChangePasswordForm />
                   </div>
                 )}
+                {activeTab === "bookings" && <MyBookingsTab />}
                 {activeTab === "saved" && <div className="text-gray-500 text-center py-10">Chưa có lịch trình nào được lưu.</div>}
                 {activeTab === "favorites" && <FavoritePlacesTab />}
                 {activeTab === "reviews" && (user.role === "USER" ? <MyReviews /> : <div className="py-10 text-center text-gray-500">Lịch sử đánh giá chỉ dành cho tài khoản khách du lịch.</div>)}

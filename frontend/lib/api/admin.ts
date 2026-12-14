@@ -13,7 +13,7 @@ import type {
   ReviewStatus,
 } from "@/types/admin";
 
-import { apiPost, apiRequest } from "./client";
+import { apiPost, apiRequest, getApiBaseUrl } from "./client";
 import { buildDailyUserStats } from "@/lib/admin-stats";
 
 import { mockAdminPlaces } from "@/lib/mock/admin";
@@ -479,7 +479,7 @@ export async function getAdminReviews(params?: {
       images: { image_id: number; image_url: string }[];
     }>
   >(`/api/admin/reviews${query.size ? `?${query}` : ""}`);
-  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+  const apiBase = getApiBaseUrl();
   return (response.data ?? []).map((review) => ({
     id: String(review.review_id),
     placeId: String(review.place_id),
@@ -492,7 +492,9 @@ export async function getAdminReviews(params?: {
     createdAt: review.created_at,
     images: (review.images ?? []).map((image) => ({
       ...image,
-      image_url: `${apiBase.replace(/\/$/, "")}${image.image_url}`,
+      image_url: /^https?:\/\//i.test(image.image_url)
+        ? image.image_url
+        : `${apiBase}${image.image_url}`,
     })),
   }));
 }

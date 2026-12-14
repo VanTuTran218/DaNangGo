@@ -1,4 +1,10 @@
-import { apiPost, apiRequest } from "./client";
+import { apiPost, apiRequest, getApiBaseUrl } from "./client";
+
+function resolveReviewImageUrl(rawUrl: string): string {
+  if (!rawUrl) return rawUrl;
+  if (/^https?:\/\//i.test(rawUrl)) return rawUrl;
+  return `${getApiBaseUrl()}${rawUrl}`;
+}
 
 export interface PlaceReview {
   review_id: number;
@@ -24,12 +30,11 @@ export interface MyReview {
 
 export async function getMyReviews() {
   const response = await apiRequest<MyReview[]>("/api/reviews/me");
-  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
   return (response.data ?? []).map((review) => ({
     ...review,
     images: (review.images ?? []).map((image) => ({
       ...image,
-      image_url: `${apiBase.replace(/\/$/, "")}${image.image_url}`,
+      image_url: resolveReviewImageUrl(image.image_url),
     })),
   }));
 }
@@ -57,14 +62,13 @@ export async function getPlaceReviews(placeId: string, page = 1, limit = 10) {
   const response = await apiRequest<PlaceReviewsResponse>(
     `/api/places/${encodeURIComponent(placeId)}/reviews?page=${page}&limit=${limit}`,
   );
-  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
   return {
     ...response.data!,
     reviews: response.data!.reviews.map((review) => ({
       ...review,
       images: (review.images ?? []).map((image) => ({
         ...image,
-        image_url: `${apiBase.replace(/\/$/, "")}${image.image_url}`,
+        image_url: resolveReviewImageUrl(image.image_url),
       })),
     })),
   };

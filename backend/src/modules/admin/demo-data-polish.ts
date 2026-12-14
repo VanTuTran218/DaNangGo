@@ -141,11 +141,28 @@ const DEMO_PARTNER_BOOKINGS: Array<{
 export async function polishDemoData(): Promise<void> {
   const pool = getPool();
 
-  // 1. Làm sạch tên hiển thị của các tài khoản "[Mẫu Ranking]"
+  // 0. Khôi phục tên thật cho các tài khoản của nhóm (phòng lỗi LIKE [..] trước đó)
+  const realAccounts: Array<{ email: string; fullName: string }> = [
+    { email: 'admin@dananggo.vn', fullName: 'Quản Trị Viên' },
+    { email: 'vantutran218@gmail.com', fullName: 'Trần Văn Tú' },
+    { email: 'tranvantu10@dtu.edu.vn', fullName: 'Trần Văn An' },
+    { email: 'nhat280605@gmail.com', fullName: 'Phạm Văn Nhật' },
+    { email: 'partner@dananggo.vn', fullName: 'Đối Tác Mẫu DanangGo' },
+    { email: 'doitac@dananggo.vn', fullName: 'Đối Tác Mẫu DanangGo' },
+  ];
+  for (const acc of realAccounts) {
+    await pool
+      .request()
+      .input('email', sql.VarChar(150), acc.email)
+      .input('fullName', sql.NVarChar(100), acc.fullName)
+      .query(`UPDATE dbo.users SET full_name = @fullName WHERE email = @email`);
+  }
+
+  // 1. Làm sạch tên hiển thị CHỈ của các tài khoản "[Mẫu Ranking]" (dùng CHARINDEX thay vì LIKE [..])
   const rankingUsers = await pool.request().query<{ user_id: number; full_name: string; email: string }>(`
     SELECT user_id, full_name, email
     FROM dbo.users
-    WHERE full_name LIKE N'%[Mẫu Ranking]%'
+    WHERE CHARINDEX(N'[Mẫu Ranking]', full_name) > 0
     ORDER BY user_id ASC
   `);
 
@@ -197,11 +214,12 @@ export async function polishDemoData(): Promise<void> {
       `);
   }
 
-  // 3. Làm sạch nội dung review chứa "[Mẫu Ranking]" hoặc "Đánh giá giả lập"
+  // 3. Làm sạch nội dung review CHỈ chứa "[Mẫu Ranking]" hoặc "Đánh giá giả lập" (dùng CHARINDEX)
   const rankingReviews = await pool.request().query<{ review_id: number; rating: number }>(`
     SELECT review_id, rating
     FROM dbo.reviews
-    WHERE comment LIKE N'%[Mẫu Ranking]%' OR comment LIKE N'%Đánh giá giả lập%'
+    WHERE CHARINDEX(N'[Mẫu Ranking]', comment) > 0
+       OR CHARINDEX(N'Đánh giá giả lập', comment) > 0
     ORDER BY review_id ASC
   `);
   for (let i = 0; i < rankingReviews.recordset.length; i += 1) {

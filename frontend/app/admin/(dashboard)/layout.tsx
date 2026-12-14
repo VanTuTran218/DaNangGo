@@ -25,7 +25,7 @@ export default function AdminDashboardLayout({ children }: { children: ReactNode
         }
       })
       .catch((error: unknown) => {
-        if (error instanceof ApiError && error.status === 401) {
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
           router.replace('/admin/login');
           return;
         }

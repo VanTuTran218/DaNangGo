@@ -38,7 +38,6 @@ import {
   saveItinerary,
 } from "@/lib/api/itineraries";
 import type {
-  FoodSuggestion,
   GeneratedItinerary,
   ItineraryFoodSelection,
   MealSlot,
@@ -128,25 +127,6 @@ const TRIP_BLUEPRINTS: TripBlueprintPreset[] = [
   },
 ];
 
-function calculateSelectedFoodCost(
-  suggestions: GeneratedItinerary["suggestions"],
-  selections: FoodSelectionState,
-  guestCount: number,
-): number {
-  return suggestions.reduce(
-    (total, day) =>
-      total +
-      MEAL_OPTIONS.reduce((dayTotal, meal) => {
-        const placeId = selections[day.day]?.[meal.key];
-        const place = day[meal.key].find(
-          (suggestion) => suggestion.catalogPlaceId === placeId,
-        );
-        return dayTotal + (place?.price ?? 0) * guestCount;
-      }, 0),
-    0,
-  );
-}
-
 export default function CreateItineraryPage() {
   const router = useRouter();
   const [wizardOpen, setWizardOpen] = useState(true);
@@ -168,7 +148,6 @@ export default function CreateItineraryPage() {
   const [itinerary, setItinerary] = useState<GeneratedItinerary | null>(null);
   const [foodSelections, setFoodSelections] = useState<FoodSelectionState>({});
   const [activeTab, setActiveTab] = useState("Ngày 1");
-  const [budgetNotice, setBudgetNotice] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -195,8 +174,20 @@ export default function CreateItineraryPage() {
   const handleWizardComplete = async () => {
     const generated = await previewItinerary(formData);
     const initialSelections = generated.days.reduce<FoodSelectionState>(
-      (selections, { day }) => {
-        selections[day] = {};
+      (selections, { day, items }) => {
+        const daySelection: Partial<Record<MealKey, number | null>> = {};
+        for (const meal of MEAL_OPTIONS) {
+          const matchedItem = items.find(
+            (item) =>
+              item.type === "food" &&
+              item.id === `d${day}-${meal.key}` &&
+              typeof item.catalogPlaceId === "number",
+          );
+          if (matchedItem && typeof matchedItem.catalogPlaceId === "number") {
+            daySelection[meal.key] = matchedItem.catalogPlaceId;
+          }
+        }
+        selections[day] = daySelection;
         return selections;
       },
       {},
@@ -208,40 +199,7 @@ export default function CreateItineraryPage() {
     setWizardOpen(false);
     setHasCompletedWizard(true);
     setAiKey((prev) => prev + 1);
-    setBudgetNotice("");
     setActiveTab("Ngày 1");
-  };
-
-  const handleSelectFood = (
-    day: number,
-    mealKey: MealKey,
-    food: FoodSuggestion | null,
-  ) => {
-    const nextSelections = {
-      ...foodSelections,
-      [day]: { ...foodSelections[day], [mealKey]: food?.catalogPlaceId ?? null },
-    };
-    setFoodSelections(nextSelections);
-    setIsSaved(false);
-
-    const selectedCost = calculateSelectedFoodCost(
-      itinerary?.suggestions ?? [],
-      nextSelections,
-      formData.guestCount,
-    );
-    const defaultFoodCost = (itinerary?.days ?? [])
-      .flatMap(({ items }) => items)
-      .filter((item) => item.type === "food")
-      .reduce((total, item) => total + item.estimatedCost, 0);
-    const nextTotal =
-      (itinerary?.summary.estimatedTotal ?? 0) - defaultFoodCost + selectedCost;
-    setBudgetNotice(
-      nextTotal > (itinerary?.summary.budget ?? 0)
-        ? `Lựa chọn hiện vượt ngân sách khoảng ${(nextTotal - (itinerary?.summary.budget ?? 0)).toLocaleString("vi-VN")}đ.`
-        : food
-          ? `Đã chọn ${food.name} cho ${MEAL_OPTIONS.find(({ key }) => key === mealKey)?.label.toLowerCase()}.`
-          : "Đã bỏ chọn địa điểm ăn uống cho buổi này.",
-    );
   };
 
   const handleCreateItinerary = async () => {
@@ -279,74 +237,59 @@ export default function CreateItineraryPage() {
   };
 
   const dynamicItinerary: Record<string, TimelineItem[]> = Object.fromEntries(
-    (itinerary?.days ?? []).map(({ day, items }) => {
-      const daySuggestions = itinerary?.suggestions.find(
-        (suggestion) => suggestion.day === day,
-      );
-      const selectedFoods: TimelineItem[] = formData.needs.includes("food")
-        ? MEAL_OPTIONS.map((meal) => {
-            const selectedId = foodSelections[day]?.[meal.key];
-            const food = daySuggestions?.[meal.key].find(
-              (suggestion) => suggestion.catalogPlaceId === selectedId,
-            );
-            const options = daySuggestions?.[meal.key] ?? [];
-            return {
-              id: `d${day}-${meal.key}`,
-              time: meal.time,
-              title: food
-                ? `${meal.label}: ${food.name}`
-                : `${meal.label}: Chưa chọn địa điểm`,
-              description: food
-                ? `${food.description} Chi phí tham khảo ${food.price.toLocaleString("vi-VN")}đ/người.`
-                : "Chọn một trong các địa điểm gợi ý để thêm vào lịch trình.",
-              type: "food" as const,
-              ...(food
-                ? {
-                    location: food.address,
-                    imageUrl: food.imageUrl,
-                    estimatedCost: food.price * formData.guestCount,
-                  }
-                : {}),
-              foodOptions: options,
-              selectedFoodId: food?.catalogPlaceId,
-              onFoodSelect: (selection: FoodSuggestion | null) =>
-                handleSelectFood(day, meal.key, selection),
-              foodSelectionDisabled: isSaving,
-            };
-          })
-        : [];
-      return [
-        `Ngày ${day}`,
-        [
-          ...items.filter((item) => item.type !== "food"),
-          ...selectedFoods,
-        ].sort((left, right) => left.time.localeCompare(right.time)),
-      ] as const;
-    }),
+    (itinerary?.days ?? []).map(({ day, items }) => [
+      `Ngày ${day}`,
+      [...items]
+        .sort((left, right) => left.time.localeCompare(right.time))
+        .map((item) => ({
+          id: item.id,
+          time: item.time,
+          title: item.title,
+          description: item.description,
+          type: item.type,
+          location: item.location,
+          imageUrl: item.imageUrl,
+          estimatedCost: item.estimatedCost,
+        })),
+    ]),
   );
 
   const dayTabs = Object.keys(dynamicItinerary);
-  const selectedFoodCost = calculateSelectedFoodCost(
-    itinerary?.suggestions ?? [],
-    foodSelections,
-    formData.guestCount,
-  );
-  const defaultFoodCost = (itinerary?.days ?? [])
-    .flatMap(({ items }) => items)
+  const allRenderedItems = Object.values(dynamicItinerary).flat();
+  const accommodationCost = allRenderedItems
+    .filter((item) => item.type === "hotel")
+    .reduce((total, item) => total + (item.estimatedCost ?? 0), 0);
+  const foodCost = allRenderedItems
     .filter((item) => item.type === "food")
-    .reduce((total, item) => total + item.estimatedCost, 0);
+    .reduce((total, item) => total + (item.estimatedCost ?? 0), 0);
+  const transportCost = allRenderedItems
+    .filter((item) => item.type === "transport")
+    .reduce((total, item) => total + (item.estimatedCost ?? 0), 0);
+  const attractionsCost = allRenderedItems
+    .filter((item) => item.type === "attraction")
+    .reduce((total, item) => total + (item.estimatedCost ?? 0), 0);
+  const entertainmentCost = allRenderedItems
+    .filter((item) => item.type === "entertainment")
+    .reduce((total, item) => total + (item.estimatedCost ?? 0), 0);
+  const contingencyCost = itinerary?.summary.costs.contingency ?? 0;
+
   const currentTotal =
-    (itinerary?.summary.estimatedTotal ?? 0) -
-    defaultFoodCost +
-    selectedFoodCost;
-  const costs = itinerary?.summary.costs;
+    accommodationCost +
+    foodCost +
+    transportCost +
+    attractionsCost +
+    entertainmentCost +
+    contingencyCost;
 
   const donutData = [
-    { label: "Lưu trú", value: costs?.accommodation ?? 0, color: "#C084FC" },
-    { label: "Ăn uống", value: selectedFoodCost, color: "#E87B39" },
-    { label: "Di chuyển", value: costs?.transport ?? 0, color: "#60A5FA" },
-    { label: "Tham quan", value: costs?.attractions ?? 0, color: "#2DD4BF" },
-    { label: "Dự phòng", value: costs?.contingency ?? 0, color: "#E6D9B7" },
+    { label: "Lưu trú", value: accommodationCost, color: "#C084FC" },
+    { label: "Ăn uống", value: foodCost, color: "#E87B39" },
+    { label: "Di chuyển", value: transportCost, color: "#60A5FA" },
+    { label: "Tham quan", value: attractionsCost, color: "#2DD4BF" },
+    ...(entertainmentCost > 0
+      ? [{ label: "Giải trí", value: entertainmentCost, color: "#F472B6" }]
+      : []),
+    { label: "Dự phòng", value: contingencyCost, color: "#E6D9B7" },
   ];
 
   const openWizardAt = (index: number) => {
@@ -360,18 +303,13 @@ export default function CreateItineraryPage() {
     setWizardOpen(true);
   };
 
-  const selectedMealCount = Object.values(foodSelections).reduce(
-    (total, daySelections) =>
-      total +
-      Object.values(daySelections).filter(
-        (placeId) => typeof placeId === "number",
-      ).length,
-    0,
-  );
+  const selectedMealCount = allRenderedItems.filter(
+    (item) => item.type === "food",
+  ).length;
 
-  const attractionCount = Object.values(dynamicItinerary)
-    .flat()
-    .filter((item) => item.type === "attraction").length;
+  const attractionCount = allRenderedItems.filter(
+    (item) => item.type === "attraction",
+  ).length;
 
   return (
     <div
@@ -713,8 +651,8 @@ export default function CreateItineraryPage() {
                     Lịch trình tham khảo
                   </h2>
                   <p className="mt-1 text-sm text-[#9AB6BF]">
-                    Địa điểm tham quan được gợi ý sẵn. Chọn quán ăn ngay trong
-                    từng khung giờ ăn của lịch trình.
+                    Toàn bộ lịch trình ăn uống, tham quan, di chuyển và lưu trú
+                    được gợi ý sẵn theo ngân sách của bạn.
                   </p>
                 </div>
               </div>
@@ -764,15 +702,6 @@ export default function CreateItineraryPage() {
                   </motion.div>
                 </AnimatePresence>
               </div>
-
-              {budgetNotice && (
-                <p
-                  role="status"
-                  className="rounded-xl border border-[#E87B39]/35 bg-[#E87B39]/12 px-4 py-3 text-sm font-medium text-[#F0B47C]"
-                >
-                  {budgetNotice}
-                </p>
-              )}
             </div>
 
             {/* Right Sidebar Column */}
@@ -869,7 +798,7 @@ export default function CreateItineraryPage() {
                     </div>
                     <div className="min-w-0">
                       <div className="flex text-sm font-bold text-[#FFFDF5] tabular-nums">
-                        <AnimatedCounter to={costs?.transport ?? 0} formatLocale="vi-VN" />
+                        <AnimatedCounter to={transportCost} formatLocale="vi-VN" />
                       </div>
                       <div className="truncate text-[10.5px] text-[#8FB0BA]">
                         Đi lại dự kiến (đ)
@@ -883,7 +812,7 @@ export default function CreateItineraryPage() {
                     <li key={notice}>• {notice}</li>
                   ))}
                   <li>
-                    • Quán ăn đã chọn sẽ được lưu cùng lịch trình khi bạn bấm
+                    • Toàn bộ lịch trình gợi ý sẽ được lưu lại khi bạn bấm
                     “Tạo lịch”.
                   </li>
                   <li>

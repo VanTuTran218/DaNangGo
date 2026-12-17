@@ -126,19 +126,42 @@ export function generateItinerary(
   }
 
   // ── 1. Chỗ ở ──────────────────────────────────────────────────────────────
-  const stays = catalog
-    .filter((place) =>
-      place.kind === 'STAY'
-      && (!input.accType || place.accommodationType === input.accType)
-      && (!input.stars   || input.accType === 'Cắm trại' || place.stars === input.stars)
-      && (place.priceBasis === 'PER_PERSON' || (place.roomCapacity !== null && place.roomCapacity > 0)),
-    )
-    .sort((left, right) => left.price - right.price);
-  const accommodation = needsStay ? stays[0] : undefined;
+  const exactStays = catalog.filter((place) =>
+    place.kind === 'STAY'
+    && (!input.accType || place.accommodationType === input.accType)
+    && (!input.stars   || input.accType === 'Cắm trại' || place.stars === input.stars),
+  );
+  const sameTypeStays = exactStays.length > 0
+    ? exactStays
+    : catalog.filter((place) =>
+        place.kind === 'STAY'
+        && (!input.accType || place.accommodationType === input.accType),
+      );
+  const candidateStays = sameTypeStays.length > 0
+    ? sameTypeStays
+    : catalog.filter((place) => place.kind === 'STAY');
 
   const nights = Math.max(input.days - 1, 0);
+  const calcStayTotal = (place: ItineraryCatalogPlace) => {
+    const qty = place.priceBasis === 'PER_ROOM'
+      ? Math.ceil(input.guestCount / (place.roomCapacity && place.roomCapacity > 0 ? place.roomCapacity : 2))
+      : input.guestCount;
+    return place.price * nights * qty;
+  };
+
+  // Ưu tiên nơi lưu trú phù hợp ngân sách (tối đa ~50% ngân sách nếu có nhiều lựa chọn), fallback về rẻ nhất
+  const stayTargetMax = Math.floor(input.budget * 0.5);
+  const affordableStays = candidateStays
+    .filter((place) => calcStayTotal(place) <= stayTargetMax)
+    .sort((left, right) => calcStayTotal(right) - calcStayTotal(left));
+  const sortedStays = [...candidateStays].sort((left, right) => calcStayTotal(left) - calcStayTotal(right));
+  const accommodation = needsStay ? (affordableStays[0] ?? sortedStays[0]) : undefined;
+
+  const effectiveRoomCapacity = accommodation?.roomCapacity && accommodation.roomCapacity > 0
+    ? accommodation.roomCapacity
+    : 2;
   const accommodationQuantity = accommodation?.priceBasis === 'PER_ROOM'
-    ? Math.ceil(input.guestCount / (accommodation.roomCapacity ?? 1))
+    ? Math.ceil(input.guestCount / effectiveRoomCapacity)
     : input.guestCount;
 
   // Chi phí lưu trú = giá/đêm × số đêm × số phòng (hoặc số người)
@@ -236,28 +259,22 @@ export function generateItinerary(
   const dailyEntertainmentBudget = input.days > 0 ? Math.floor(entertainmentBudgetTotal / input.days) : 0;
 
   // ── 5. Pool địa điểm ──────────────────────────────────────────────────────
-  const preferredAttractions = catalog
-    .filter((place) =>
-      needsAttractions &&
-      place.kind === 'ATTRACTION' &&
-      place.preferences.some((pref) => input.prefs.includes(pref)),
-    )
-    .sort((left, right) => left.price - right.price);
-
-  const otherAttractions = catalog
-    .filter((place) =>
-      needsAttractions &&
-      place.kind === 'ATTRACTION' &&
-      !preferredAttractions.includes(place),
-    )
-    .sort((left, right) => left.price - right.price);
-
-  const attractionPool      = [...preferredAttractions, ...otherAttractions];
+  const preferredAttractionIds = new Set(
+    catalog
+      .filter((place) =>
+        needsAttractions &&
+        place.kind === 'ATTRACTION' &&
+        place.preferences.some((pref) => input.prefs.includes(pref)),
+      )
+      .map((place) => place.id),
+  );
+  const allAttractions = catalog.filter((place) => needsAttractions && place.kind === 'ATTRACTION');
   const usedAttractionIds   = new Set<number>();
+  let remainingAttractionBudget = attractionBudgetTotal;
 
   const entertainmentPool    = catalog
     .filter((place) => needsEntertainment && place.kind === 'ENTERTAINMENT')
-    .sort((left, right) => left.price - right.price);
+    .sort((left, right) => right.price - left.price);
   const usedEntertainmentIds = new Set<number>();
 
   // ── 6. Khởi tạo thông báo + vòng lặp tạo ngày ────────────────────────────
@@ -309,11 +326,29 @@ export function generateItinerary(
     // Tham quan: tối đa 2 điểm/ngày
     if (needsAttractions) {
       DAILY_ATTRACTION_TIMES.forEach((preferredTime, attractionIndex) => {
-        const attraction = attractionPool.find((place) => {
-          if (usedAttractionIds.has(place.id)) return false;
-          if (!canScheduleVisit(place, preferredTime)) return false;
-          return true;
-        });
+        const available = allAttractions.filter(
+          (place) => !usedAttractionIds.has(place.id) && canScheduleVisit(place, preferredTime),
+        );
+        if (available.length === 0) {
+          skippedAttractionSlots += 1;
+          return;
+        }
+
+        const affordable = available.filter(
+          (place) => place.price * input.guestCount <= remainingAttractionBudget,
+        );
+        const attraction = affordable.length > 0
+          ? [...affordable].sort((left, right) => {
+              const prefDiff = Number(preferredAttractionIds.has(right.id)) - Number(preferredAttractionIds.has(left.id));
+              if (prefDiff !== 0) return prefDiff;
+              // Khi còn ngân sách tham quan dư dả, ưu tiên trải nghiệm có giá trị cao hơn khớp ngân sách
+              return right.price - left.price;
+            })[0]
+          : [...available].sort((left, right) => {
+              const prefDiff = Number(preferredAttractionIds.has(right.id)) - Number(preferredAttractionIds.has(left.id));
+              if (prefDiff !== 0) return prefDiff;
+              return left.price - right.price;
+            })[0];
 
         if (!attraction) {
           skippedAttractionSlots += 1;
@@ -321,6 +356,7 @@ export function generateItinerary(
         }
 
         usedAttractionIds.add(attraction.id);
+        remainingAttractionBudget = Math.max(0, remainingAttractionBudget - attraction.price * input.guestCount);
         items.push({
           id: `d${day}-attraction-${attractionIndex + 1}`,
           time: getVisitStartTime(attraction, preferredTime),

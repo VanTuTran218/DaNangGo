@@ -2,12 +2,20 @@ import { Router, type Request, type Response } from 'express';
 import { requireAuth } from '../../middleware/auth.middleware';
 import { AuthError } from '../auth/auth.errors';
 import {
+  createBookingMessage,
   createBookingTx,
   getActiveRoomPrice,
   getBookablePlaceById,
+  getBookingAccessContext,
+  listBookingMessages,
   listBookingsByUserId,
+  updateBookingScheduleTx,
 } from './bookings.repository';
-import { createBookingSchema } from './bookings.validation';
+import {
+  createBookingMessageSchema,
+  createBookingSchema,
+  updateBookingScheduleSchema,
+} from './bookings.validation';
 
 const router = Router();
 
@@ -81,6 +89,161 @@ router.get('/me', requireAuth('USER'), async (_req: Request, res: Response) => {
   }
   const bookings = await listBookingsByUserId(userId);
   res.json({ success: true, data: bookings });
+});
+
+/**
+ * GET /api/bookings/:id/messages
+ * Lấy lịch sử tin nhắn trao đổi của 1 đơn đặt chỗ (dành cho chủ đơn hoặc đối tác sở hữu cơ sở).
+ */
+router.get('/:id/messages', requireAuth('USER'), async (req: Request, res: Response) => {
+  const userId = res.locals.authUserId;
+  const partnerId = res.locals.authPartnerId;
+  if (!userId) {
+    throw new AuthError(401, 'Vui lòng đăng nhập để xem tin nhắn đơn đặt chỗ.');
+  }
+
+  const bookingId = Number.parseInt(String(req.params.id), 10);
+  if (!Number.isInteger(bookingId) || bookingId <= 0) {
+    throw new AuthError(400, 'Mã đơn đặt chỗ không hợp lệ.');
+  }
+
+  const rawAsRole = String(req.query.asRole || '').toUpperCase();
+  const preferredRole = rawAsRole === 'PARTNER' ? 'PARTNER' : rawAsRole === 'USER' ? 'USER' : undefined;
+
+  const ctx = await getBookingAccessContext({ bookingId, userId, partnerId, preferredRole });
+  if (!ctx) {
+    throw new AuthError(403, 'Bạn không có quyền truy cập tin nhắn của đơn đặt chỗ này.');
+  }
+
+  const messages = await listBookingMessages(bookingId, ctx.actorRole);
+  res.json({
+    success: true,
+    data: {
+      booking: {
+        id: String(ctx.bookingId),
+        bookingCode: ctx.bookingCode,
+        bookingType: ctx.bookingType,
+        status: ctx.status,
+        placeName: ctx.placeName,
+        visitDate: ctx.visitDate,
+        checkOutDate: ctx.checkOutDate,
+        numGuests: ctx.numGuests,
+        note: ctx.note,
+      },
+      viewerRole: ctx.actorRole,
+      canSend: ctx.status === 'PENDING' || ctx.status === 'CONFIRMED',
+      canEditSchedule:
+        (ctx.actorRole === 'PARTNER' && (ctx.status === 'PENDING' || ctx.status === 'CONFIRMED')) ||
+        (ctx.actorRole === 'USER' && ctx.status === 'PENDING'),
+      messages,
+    },
+  });
+});
+
+/**
+ * POST /api/bookings/:id/messages
+ * Gửi tin nhắn trao đổi trên đơn đặt chỗ (vd: yêu cầu đổi giờ, đổi số khách, chốt đơn).
+ */
+router.post('/:id/messages', requireAuth('USER'), async (req: Request, res: Response) => {
+  const userId = res.locals.authUserId;
+  const partnerId = res.locals.authPartnerId;
+  if (!userId) {
+    throw new AuthError(401, 'Vui lòng đăng nhập để gửi tin nhắn.');
+  }
+
+  const bookingId = Number.parseInt(String(req.params.id), 10);
+  if (!Number.isInteger(bookingId) || bookingId <= 0) {
+    throw new AuthError(400, 'Mã đơn đặt chỗ không hợp lệ.');
+  }
+
+  const parsed = createBookingMessageSchema.safeParse(req.body);
+  if (!parsed.success) {
+    const firstMsg = parsed.error.issues[0]?.message || 'Nội dung tin nhắn không hợp lệ.';
+    throw new AuthError(400, firstMsg);
+  }
+
+  const rawAsRole = String(req.body?.asRole || req.query.asRole || '').toUpperCase();
+  const preferredRole = rawAsRole === 'PARTNER' ? 'PARTNER' : rawAsRole === 'USER' ? 'USER' : undefined;
+
+  const ctx = await getBookingAccessContext({ bookingId, userId, partnerId, preferredRole });
+  if (!ctx) {
+    throw new AuthError(403, 'Bạn không có quyền nhắn tin trên đơn đặt chỗ này.');
+  }
+
+  if (ctx.status === 'CANCELLED' || ctx.status === 'COMPLETED') {
+    throw new AuthError(400, 'Đơn đặt chỗ đã kết thúc, không thể gửi thêm tin nhắn.');
+  }
+
+  const message = await createBookingMessage({
+    bookingId,
+    senderUserId: userId,
+    senderRole: ctx.actorRole,
+    content: parsed.data.content,
+  });
+
+  res.status(201).json({
+    success: true,
+    data: message,
+    message: 'Đã gửi tin nhắn.',
+  });
+});
+
+/**
+ * PATCH /api/bookings/:id/schedule
+ * Cập nhật ngày / số khách / ghi chú giờ đến sau khi trao đổi chốt lịch.
+ */
+router.patch('/:id/schedule', requireAuth('USER'), async (req: Request, res: Response) => {
+  const userId = res.locals.authUserId;
+  const partnerId = res.locals.authPartnerId;
+  if (!userId) {
+    throw new AuthError(401, 'Vui lòng đăng nhập để cập nhật lịch hẹn.');
+  }
+
+  const bookingId = Number.parseInt(String(req.params.id), 10);
+  if (!Number.isInteger(bookingId) || bookingId <= 0) {
+    throw new AuthError(400, 'Mã đơn đặt chỗ không hợp lệ.');
+  }
+
+  const parsed = updateBookingScheduleSchema.safeParse(req.body);
+  if (!parsed.success) {
+    const firstMsg = parsed.error.issues[0]?.message || 'Thông tin lịch hẹn không hợp lệ.';
+    throw new AuthError(400, firstMsg);
+  }
+
+  const rawAsRole = String(req.body?.asRole || req.query.asRole || '').toUpperCase();
+  const preferredRole = rawAsRole === 'PARTNER' ? 'PARTNER' : rawAsRole === 'USER' ? 'USER' : undefined;
+
+  const ctx = await getBookingAccessContext({ bookingId, userId, partnerId, preferredRole });
+  if (!ctx) {
+    throw new AuthError(403, 'Bạn không có quyền cập nhật đơn đặt chỗ này.');
+  }
+
+  const canEdit =
+    (ctx.actorRole === 'PARTNER' && (ctx.status === 'PENDING' || ctx.status === 'CONFIRMED')) ||
+    (ctx.actorRole === 'USER' && ctx.status === 'PENDING');
+
+  if (!canEdit) {
+    throw new AuthError(
+      400,
+      ctx.actorRole === 'USER'
+        ? 'Đơn đã được xác nhận hoặc kết thúc. Vui lòng nhắn tin cho đối tác để hỗ trợ đổi lịch.'
+        : 'Đơn đặt chỗ đã kết thúc, không thể thay đổi lịch hẹn.',
+    );
+  }
+
+  const updated = await updateBookingScheduleTx({
+    bookingId,
+    bookingType: ctx.bookingType,
+    input: parsed.data,
+    actorUserId: userId,
+    actorRole: ctx.actorRole,
+  });
+
+  res.json({
+    success: true,
+    data: updated,
+    message: 'Đã cập nhật lịch hẹn thành công.',
+  });
 });
 
 export default router;

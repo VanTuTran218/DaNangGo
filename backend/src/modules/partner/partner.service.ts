@@ -175,6 +175,8 @@ export async function getBookings(userId: number, statusFilter?: string | null, 
       paymentMethod,
       status,
       note: row.note || '',
+      unreadMessageCount: Number(row.unread_message_count ?? 0),
+      messageCount: Number(row.message_count ?? 0),
       createdAt: row.created_at.toISOString(),
     };
   });

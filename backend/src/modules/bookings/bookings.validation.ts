@@ -125,3 +125,60 @@ export const createBookingSchema = z
   });
 
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;
+
+export const createBookingMessageSchema = z.object({
+  content: z
+    .string()
+    .trim()
+    .min(1, 'Vui lòng nhập nội dung tin nhắn.')
+    .max(1000, 'Tin nhắn tối đa 1000 ký tự.'),
+});
+
+export type CreateBookingMessageInput = z.infer<typeof createBookingMessageSchema>;
+
+export const updateBookingScheduleSchema = z
+  .object({
+    visitDate: z
+      .string()
+      .trim()
+      .regex(isoDateRegex, 'Ngày nhận chỗ không đúng định dạng YYYY-MM-DD.'),
+    checkOutDate: z
+      .string()
+      .trim()
+      .regex(isoDateRegex, 'Ngày trả phòng không đúng định dạng YYYY-MM-DD.')
+      .optional()
+      .nullable(),
+    numGuests: z.coerce
+      .number()
+      .int()
+      .min(1, 'Số lượng khách tối thiểu là 1.')
+      .max(50, 'Số lượng khách tối đa là 50.'),
+    note: z.string().trim().max(500, 'Ghi chú tối đa 500 ký tự.').optional().nullable(),
+  })
+  .superRefine((val, ctx) => {
+    const todayVn = getTodayVietnamDateString();
+    if (val.visitDate < todayVn) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['visitDate'],
+        message: 'Ngày nhận chỗ không được ở trong quá khứ.',
+      });
+    }
+    if (val.checkOutDate) {
+      if (val.checkOutDate <= val.visitDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['checkOutDate'],
+          message: 'Ngày trả phòng phải sau ngày nhận phòng.',
+        });
+      } else if (calculateNights(val.visitDate, val.checkOutDate) > 30) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['checkOutDate'],
+          message: 'Thời gian lưu trú tối đa 30 đêm.',
+        });
+      }
+    }
+  });
+
+export type UpdateBookingScheduleInput = z.infer<typeof updateBookingScheduleSchema>;

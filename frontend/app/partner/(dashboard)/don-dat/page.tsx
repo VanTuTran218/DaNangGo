@@ -7,6 +7,7 @@ import type { PartnerBooking, BookingStatus } from '@/types/partner';
 import PartnerDataTable, { PartnerColumn } from '@/components/partner/PartnerDataTable';
 import PartnerStatusBadge from '@/components/partner/PartnerStatusBadge';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import BookingChatModal from '@/components/bookings/BookingChatModal';
 import {
   CheckCircle,
   XCircle,
@@ -19,11 +20,13 @@ import {
   Phone,
   Mail,
   CreditCard,
+  MessagesSquare,
 } from 'lucide-react';
 
 export default function PartnerBookingsPage() {
   const [statusFilter, setStatusFilter] = useState<BookingStatus | 'ALL'>('ALL');
   const [selectedBooking, setSelectedBooking] = useState<PartnerBooking | null>(null);
+  const [chatBooking, setChatBooking] = useState<PartnerBooking | null>(null);
   const [confirmingBooking, setConfirmingBooking] = useState<{
     booking: PartnerBooking;
     nextStatus: BookingStatus;
@@ -122,6 +125,18 @@ export default function PartnerBookingsPage() {
       header: 'Thao tác',
       render: (b) => (
         <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setChatBooking(b)}
+            title="Tin nhắn trao đổi với khách"
+            className="relative w-9 h-9 rounded-xl inline-flex items-center justify-center text-[#008F89] bg-[#E9F8F5] border border-[#BDE8E0] hover:bg-[#008F89] hover:text-white transition-all active:scale-95"
+          >
+            <MessagesSquare className="w-4 h-4" />
+            {(b.unreadMessageCount ?? 0) > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center shadow-xs">
+                {b.unreadMessageCount}
+              </span>
+            )}
+          </button>
           <button
             onClick={() => setSelectedBooking(b)}
             title="Xem chi tiết"
@@ -314,7 +329,18 @@ export default function PartnerBookingsPage() {
               )}
             </div>
 
-            <div className="flex justify-end pt-1">
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <button
+                onClick={() => {
+                  const target = selectedBooking;
+                  setSelectedBooking(null);
+                  setChatBooking(target);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#008F89] hover:bg-[#073B3A] text-white font-bold text-xs rounded-xl transition-colors"
+              >
+                <MessagesSquare className="w-3.5 h-3.5" />
+                Nhắn tin / Đổi lịch
+              </button>
               <button
                 onClick={() => setSelectedBooking(null)}
                 className="px-5 py-2.5 bg-[#F6FAFA] hover:bg-[#E9F8F5] border border-[#E2ECEC] text-[#14233B] font-bold text-xs rounded-xl transition-colors"
@@ -324,6 +350,22 @@ export default function PartnerBookingsPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Booking Chat Modal */}
+      {chatBooking && (
+        <BookingChatModal
+          isOpen={Boolean(chatBooking)}
+          onClose={() => {
+            setChatBooking(null);
+            reload();
+          }}
+          bookingId={chatBooking.id}
+          bookingCode={chatBooking.bookingCode}
+          placeName={chatBooking.placeName}
+          role="PARTNER"
+          onBookingUpdated={reload}
+        />
       )}
 
       {/* Confirm Action Dialog */}

@@ -1,4 +1,5 @@
 import { getPool, sql } from '../../config/db';
+import { ensureBookingMessagesTable } from '../bookings/bookings.repository';
 
 export interface PartnerProfileRow {
   partner_id: number;
@@ -397,6 +398,8 @@ export interface PartnerBookingRow {
   num_guests: number | null;
   payment_method: string | null;
   note: string | null;
+  unread_message_count: number;
+  message_count: number;
 }
 
 export async function findBookingsByPartnerId(
@@ -404,6 +407,7 @@ export async function findBookingsByPartnerId(
   statusFilter?: string | null,
   search?: string | null
 ): Promise<PartnerBookingRow[]> {
+  await ensureBookingMessagesTable();
   const pool = getPool();
   const req = pool.request().input('partnerId', sql.Int, partnerId);
 
@@ -450,7 +454,19 @@ export async function findBookingsByPartnerId(
         FROM dbo.payments pay
         WHERE pay.booking_id = b.booking_id
         ORDER BY pay.payment_id DESC
-      ) AS payment_method
+      ) AS payment_method,
+      (
+        SELECT COUNT(*)
+        FROM dbo.booking_messages bm
+        WHERE bm.booking_id = b.booking_id
+          AND bm.sender_role = 'USER'
+          AND bm.is_read = 0
+      ) AS unread_message_count,
+      (
+        SELECT COUNT(*)
+        FROM dbo.booking_messages bm
+        WHERE bm.booking_id = b.booking_id
+      ) AS message_count
     FROM dbo.bookings b
     INNER JOIN dbo.places p ON p.place_id = b.place_id
     LEFT JOIN dbo.users u ON u.user_id = b.user_id

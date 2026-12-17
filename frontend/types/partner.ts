@@ -70,6 +70,8 @@ export interface PartnerBooking {
   paymentMethod: PaymentMethod;
   status: BookingStatus;
   note?: string;
+  unreadMessageCount?: number;
+  messageCount?: number;
   createdAt: string;
 }
 

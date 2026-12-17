@@ -1,9 +1,11 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
-import { Calendar, CalendarCheck, RefreshCw, Users, MessageSquare } from 'lucide-react';
+import { Calendar, CalendarCheck, RefreshCw, Users, MessageSquare, MessagesSquare } from 'lucide-react';
 import { useAsyncData } from '@/hooks/useAsyncData';
 import { getMyBookings, type BookingRecord } from '@/lib/api/bookings';
+import BookingChatModal from '@/components/bookings/BookingChatModal';
 
 const STATUS_META: Record<
   BookingRecord['status'],
@@ -35,6 +37,7 @@ const TYPE_LABEL: Record<BookingRecord['bookingType'], string> = {
 
 export default function MyBookingsTab() {
   const { data: bookings, loading, error, reload } = useAsyncData(getMyBookings);
+  const [chatBooking, setChatBooking] = useState<BookingRecord | null>(null);
 
   if (loading) {
     return (
@@ -157,10 +160,44 @@ export default function MyBookingsTab() {
                   <span>{b.note}</span>
                 </p>
               )}
+
+              <div className="pt-1 flex items-center justify-between gap-2 border-t border-gray-100">
+                <span className="text-[11px] text-gray-400">
+                  Cần đổi giờ hoặc chốt lại lịch hẹn?
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setChatBooking(b)}
+                  className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-600 text-teal-700 hover:text-white border border-teal-200 text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <MessagesSquare className="w-3.5 h-3.5" />
+                  Nhắn đối tác
+                  {(b.unreadMessageCount ?? 0) > 0 && (
+                    <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-extrabold leading-4">
+                      {b.unreadMessageCount}
+                    </span>
+                  )}
+                </button>
+              </div>
             </div>
           );
         })}
       </div>
+
+      {chatBooking && (
+        <BookingChatModal
+          isOpen={Boolean(chatBooking)}
+          onClose={() => {
+            setChatBooking(null);
+            reload();
+          }}
+          bookingId={chatBooking.id}
+          bookingCode={chatBooking.bookingCode}
+          placeName={chatBooking.placeName}
+          role="USER"
+          onBookingUpdated={reload}
+        />
+      )}
     </div>
   );
 }

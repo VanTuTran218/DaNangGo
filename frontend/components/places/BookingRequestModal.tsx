@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   LogIn,
   MessageSquare,
+  MessagesSquare,
   Phone,
   ShieldCheck,
   User as UserIcon,
@@ -17,6 +18,7 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import { createBooking, type BookingRecord } from '@/lib/api/bookings';
 import type { PlaceDetail } from '@/lib/api/places';
+import BookingChatModal from '@/components/bookings/BookingChatModal';
 
 interface BookingRequestModalProps {
   isOpen: boolean;
@@ -64,11 +66,13 @@ export default function BookingRequestModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdBooking, setCreatedBooking] = useState<BookingRecord | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
     setError(null);
     setCreatedBooking(null);
+    setChatOpen(false);
     const freshToday = getTodayVietnamDate();
     setVisitDate(freshToday);
     setCheckOutDate(addDays(freshToday, 1));
@@ -239,13 +243,23 @@ export default function BookingRequestModal({
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-full py-3 rounded-full bg-[#073B3A] hover:bg-[#008F89] text-white font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer"
-            >
-              Hoàn tất
-            </button>
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <button
+                type="button"
+                onClick={() => setChatOpen(true)}
+                className="flex-1 py-3 px-4 rounded-full bg-[#E9F8F5] hover:bg-[#008F89] text-[#008F89] hover:text-white border border-[#BDE8E0] font-bold text-xs uppercase tracking-wider transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <MessagesSquare className="w-4 h-4" />
+                Nhắn đối tác / Đổi giờ
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex-1 py-3 px-4 rounded-full bg-[#073B3A] hover:bg-[#008F89] text-white font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer"
+              >
+                Hoàn tất
+              </button>
+            </div>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="pt-4 space-y-4">
@@ -444,6 +458,17 @@ export default function BookingRequestModal({
           </form>
         )}
       </div>
+
+      {createdBooking && chatOpen && (
+        <BookingChatModal
+          isOpen={chatOpen}
+          onClose={() => setChatOpen(false)}
+          bookingId={createdBooking.id}
+          bookingCode={createdBooking.bookingCode}
+          placeName={createdBooking.placeName}
+          role="USER"
+        />
+      )}
     </div>
   );
 }

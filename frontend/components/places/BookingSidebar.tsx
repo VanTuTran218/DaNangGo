@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Navigation,
@@ -12,8 +12,14 @@ import {
   Sparkles,
   MapPin,
   CalendarCheck,
+  MessagesSquare,
+  Pin,
 } from 'lucide-react';
 import type { PlaceDetail } from '@/lib/api/places';
+import { useAuth } from '@/contexts/AuthContext';
+import { getMyBookings, type BookingRecord } from '@/lib/api/bookings';
+import BookingChatModal from '@/components/bookings/BookingChatModal';
+import { BOOKINGS_UPDATED_EVENT } from '@/components/bookings/PinnedBookingChatWidget';
 import BookingRequestModal from './BookingRequestModal';
 
 interface BookingSidebarProps {
@@ -22,8 +28,38 @@ interface BookingSidebarProps {
 }
 
 export default function BookingSidebar({ place, onOpenMap }: BookingSidebarProps) {
+  const { user } = useAuth();
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
+  const [activePlaceBooking, setActivePlaceBooking] = useState<BookingRecord | null>(null);
+  const [chatModalOpen, setChatModalOpen] = useState(false);
   const canRequestDirectBooking = Boolean(place.partner_id);
+
+  const loadPlaceBooking = useCallback(async () => {
+    if (!user || user.role === 'ADMIN' || !canRequestDirectBooking) {
+      setActivePlaceBooking(null);
+      return;
+    }
+    try {
+      const bookings = await getMyBookings();
+      const matched = bookings.find(
+        (b) =>
+          String(b.placeId) === String(place.place_id) &&
+          (b.status === 'PENDING' || b.status === 'CONFIRMED'),
+      );
+      setActivePlaceBooking(matched ?? null);
+    } catch {
+      // Bỏ qua lỗi khi không tải được đơn của người dùng
+    }
+  }, [user, canRequestDirectBooking, place.place_id]);
+
+  useEffect(() => {
+    void loadPlaceBooking();
+    const handleUpdated = () => {
+      void loadPlaceBooking();
+    };
+    window.addEventListener(BOOKINGS_UPDATED_EVENT, handleUpdated);
+    return () => window.removeEventListener(BOOKINGS_UPDATED_EVENT, handleUpdated);
+  }, [loadPlaceBooking]);
 
   const directionLabel =
     place.place_type === 'ACCOMMODATION'
@@ -103,6 +139,38 @@ export default function BookingSidebar({ place, onOpenMap }: BookingSidebarProps
                 <CalendarCheck size={15} />
                 <span>{directBookingLabel}</span>
               </motion.button>
+            ) : null}
+
+            {/* 2A. THẺ GHIM HỘI THOẠI ĐƠN ĐANG HOẠT ĐỘNG TẠI CƠ SỞ NÀY */}
+            {activePlaceBooking ? (
+              <div className="rounded-[14px] border border-[#5EEAD4]/35 bg-[#0E333C]/90 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#5EEAD4]">
+                    <Pin size={12} />
+                    Đơn {activePlaceBooking.bookingCode}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#5EEAD4]/15 text-[#CCFBF1] border border-[#5EEAD4]/30">
+                    {activePlaceBooking.status === 'CONFIRMED' ? 'Đã xác nhận' : 'Chờ xác nhận'}
+                  </span>
+                </div>
+                <p className="text-[11.5px] text-[#CBD9DA]">
+                  {activePlaceBooking.visitDate} · {activePlaceBooking.numGuests} khách
+                  {activePlaceBooking.note ? ` · ${activePlaceBooking.note}` : ''}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setChatModalOpen(true)}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-[#008F89] hover:bg-[#14B8A6] text-white font-bold text-xs transition-colors cursor-pointer"
+                >
+                  <MessagesSquare size={14} />
+                  <span>Nhắn đối tác / Đổi giờ</span>
+                  {(activePlaceBooking.unreadMessageCount ?? 0) > 0 ? (
+                    <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold leading-none">
+                      {activePlaceBooking.unreadMessageCount}
+                    </span>
+                  ) : null}
+                </button>
+              </div>
             ) : null}
 
             {/* 2B. NÚT LINK ĐẶT CHỖ NGOÀI (WEBSITE / OTA NẾU CÓ BOOKING_URL) */}
@@ -238,9 +306,35 @@ export default function BookingSidebar({ place, onOpenMap }: BookingSidebarProps
 
       <BookingRequestModal
         isOpen={bookingModalOpen}
-        onClose={() => setBookingModalOpen(false)}
+        onClose={() => {
+          setBookingModalOpen(false);
+          void loadPlaceBooking();
+        }}
         place={place}
       />
+
+      {activePlaceBooking && chatModalOpen && (
+        <BookingChatModal
+          isOpen={chatModalOpen}
+          onClose={() => {
+            setChatModalOpen(false);
+            void loadPlaceBooking();
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new Event(BOOKINGS_UPDATED_EVENT));
+            }
+          }}
+          bookingId={activePlaceBooking.id}
+          bookingCode={activePlaceBooking.bookingCode}
+          placeName={activePlaceBooking.placeName}
+          role="USER"
+          onBookingUpdated={() => {
+            void loadPlaceBooking();
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new Event(BOOKINGS_UPDATED_EVENT));
+            }
+          }}
+        />
+      )}
     </>
   );
 }

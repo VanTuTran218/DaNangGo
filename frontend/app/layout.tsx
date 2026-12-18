@@ -3,6 +3,7 @@ import "./globals.css";
 import Navbar from "@/components/layout/Navbar";
 import IntroOverlay from "@/components/layout/IntroOverlay";
 import ChatBox from "@/components/chat/ChatBox";
+import PinnedBookingChatWidget from "@/components/bookings/PinnedBookingChatWidget";
 import LenisProvider from "@/providers/LenisProvider";
 import ScrollRevealProvider from "@/providers/ScrollRevealProvider";
 import { HeroSlideProvider } from "@/contexts/HeroSlideContext";
@@ -72,6 +73,9 @@ export default function RootLayout({
 
                   {/* Page content */}
                   <main>{children}</main>
+
+                  {/* Pinned Booking Chat Widget (User <-> Partner) */}
+                  <PinnedBookingChatWidget />
 
                   {/* Floating AI Chat Assistant */}
                   <ChatBox />

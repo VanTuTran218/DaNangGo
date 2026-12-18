@@ -19,6 +19,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { createBooking, type BookingRecord } from '@/lib/api/bookings';
 import type { PlaceDetail } from '@/lib/api/places';
 import BookingChatModal from '@/components/bookings/BookingChatModal';
+import { BOOKINGS_UPDATED_EVENT } from '@/components/bookings/PinnedBookingChatWidget';
 
 interface BookingRequestModalProps {
   isOpen: boolean;
@@ -133,6 +134,9 @@ export default function BookingRequestModal({
       });
       setCreatedBooking(booking);
       setNote('');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event(BOOKINGS_UPDATED_EVENT));
+      }
     } catch (err: any) {
       setError(err?.message || 'Không thể gửi yêu cầu đặt chỗ. Vui lòng thử lại.');
     } finally {

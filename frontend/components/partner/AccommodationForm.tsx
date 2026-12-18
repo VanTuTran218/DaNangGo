@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
-import { AiDescriptionAssistant } from '@/components/ai/AiTools';
 import type { PartnerPlace } from '@/types/partner';
 import { getDistricts, type CategoryItem } from '@/lib/api/categories';
 import {
@@ -475,14 +474,6 @@ export default function AccommodationForm({ initialData, onSuccess }: Accommodat
                   placeholder="Giới thiệu không gian nghỉ dưỡng, tầm nhìn hướng biển/sông Hàn, tiện ích nổi bật và dịch vụ chăm sóc khách..."
                   className={`${inputCls()} leading-relaxed`}
                 />
-                {!isLocked && (
-                  <AiDescriptionAssistant
-                    key={name}
-                    name={name}
-                    type="stay"
-                    onApply={setDescription}
-                  />
-                )}
               </div>
             </div>
           </FormSection>

@@ -616,12 +616,15 @@ export default function AdminSubscriptionRevenuePage() {
               </div>
             </div>
 
-            {/* Daily Chart */}
-            <div className="lg:col-span-2">
+            {/* Daily Chart (7 ngày gần nhất) */}
+            <div className="lg:col-span-2 min-w-0">
               <ColumnChart
-                data={(stats?.byDay || []).map((d) => ({ date: d.date, count: d.revenue }))}
-                title="Biểu đồ doanh thu phí gói theo ngày (VNĐ)"
-                subtitle="Chỉ tính các giao dịch đã hoàn tất thanh toán hợp lệ"
+                data={[...(stats?.byDay || [])]
+                  .sort((a, b) => a.date.localeCompare(b.date))
+                  .slice(-7)
+                  .map((d) => ({ date: d.date, count: d.revenue }))}
+                title="Biểu đồ doanh thu phí gói 7 ngày gần nhất (VNĐ)"
+                subtitle="Hiển thị tối đa 7 ngày gần nhất — chỉ tính các giao dịch đã hoàn tất thanh toán hợp lệ"
                 barColor="#0d9488"
               />
             </div>

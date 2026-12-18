@@ -6,13 +6,12 @@ import {
   getAdminReviews,
   updateAdminReviewStatus,
   deleteAdminReview,
-  editAdminReview,
 } from "@/lib/api/admin";
 import type { AdminReviewItem } from "@/types/admin";
 import DataTable, { Column } from "@/components/ui/DataTable";
 import StatusBadge from "@/components/ui/StatusBadge";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
-import { Eye, EyeOff, Pencil, Trash2, Star, X } from "lucide-react";
+import { Eye, EyeOff, Trash2, Star, X } from "lucide-react";
 import { AiModeration } from "@/components/ai/AiTools";
 import ReviewPhotoGrid from "@/components/places/ReviewPhotoGrid";
 
@@ -25,8 +24,6 @@ export default function AdminReviewsPage() {
     null,
   );
   const [actionLoading, setActionLoading] = useState(false);
-  const [editingReview, setEditingReview] = useState<AdminReviewItem | null>(null);
-  const [editComment, setEditComment] = useState("");
   const [toast, setToast] = useState<{
     message: string;
     type: "success" | "error";
@@ -88,21 +85,6 @@ export default function AdminReviewsPage() {
     }
   };
 
-  const handleEdit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!editingReview || !editComment.trim()) return;
-    setActionLoading(true);
-    try {
-      showToast(await editAdminReview(editingReview.id, editComment.trim()));
-      setEditingReview(null);
-      reload();
-    } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : "Chỉnh sửa thất bại", "error");
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
   const columns: Column<AdminReviewItem>[] = [
     {
       key: "placeName",
@@ -153,15 +135,6 @@ export default function AdminReviewsPage() {
       header: "Thao tác",
       render: (r) => (
         <div className="flex items-center gap-1.5">
-          <button
-            onClick={() => { setEditingReview(r); setEditComment(r.comment); }}
-            disabled={actionLoading}
-            title="Chỉnh sửa đánh giá"
-            aria-label="Chỉnh sửa đánh giá"
-            className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-50"
-          >
-            <Pencil className="w-4 h-4" />
-          </button>
           {r.status !== "PENDING" ? (
             <button
               onClick={() => handleToggleStatus(r)}
@@ -200,7 +173,7 @@ export default function AdminReviewsPage() {
           Quản lý đánh giá
         </h1>
         <p className="text-sm text-gray-500">
-          Đánh giá được hiển thị ngay sau khi gửi. Bạn có thể sửa, ẩn, hiện lại hoặc xóa.
+          Đánh giá được hiển thị ngay sau khi gửi. Bạn có thể ẩn, hiện lại hoặc xóa.
         </p>
       </div>
 
@@ -278,20 +251,6 @@ export default function AdminReviewsPage() {
       )}
 
       {/* Delete Dialog */}
-      {editingReview ? (
-        <div role="presentation" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form onSubmit={handleEdit} onKeyDown={(event) => { if (event.key === "Escape" && !actionLoading) setEditingReview(null); }} role="dialog" aria-modal="true" aria-labelledby="edit-review-title" className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-6 shadow-xl">
-            <h2 id="edit-review-title" className="text-lg font-bold">Chỉnh sửa đánh giá</h2>
-            <label className="block text-sm font-medium">Nội dung đánh giá
-              <textarea autoFocus value={editComment} onChange={(event) => setEditComment(event.target.value)} maxLength={1000} required rows={5} className="mt-1 block w-full rounded-lg border p-2" />
-            </label>
-            <div className="flex justify-end gap-2">
-              <button type="button" disabled={actionLoading} onClick={() => setEditingReview(null)} className="rounded-lg border px-4 py-2">Hủy</button>
-              <button type="submit" disabled={actionLoading || !editComment.trim()} className="rounded-lg bg-teal-600 px-4 py-2 font-semibold text-white disabled:opacity-50">{actionLoading ? "Đang lưu..." : "Lưu"}</button>
-            </div>
-          </form>
-        </div>
-      ) : null}
       <ConfirmDialog
         isOpen={Boolean(deletingReview)}
         onClose={() => setDeletingReview(null)}

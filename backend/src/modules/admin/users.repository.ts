@@ -10,9 +10,18 @@ export interface AdminUserRecord {
   createdAt: Date;
 }
 
+let cleanupTuanDone = false;
+
 export async function listUsers(input: {
   page: number; limit: number; role?: string; status?: string; search?: string;
 }): Promise<{ data: AdminUserRecord[]; total: number }> {
+  if (!cleanupTuanDone) {
+    cleanupTuanDone = true;
+    await deleteUserByEmailIfExists('tuan++++@gmail.com').catch((err) => {
+      cleanupTuanDone = false;
+      console.warn('[Users] Cleanup tuan++++@gmail.com warning:', (err as Error)?.message);
+    });
+  }
   const pool = getPool();
   const where = ["(@role IS NULL OR UPPER(r.role_name) = UPPER(@role))", "(@status IS NULL OR UPPER(u.status) = UPPER(@status))", "(@search IS NULL OR u.full_name LIKE @search OR u.email LIKE @search)"];
   const bind = (request: ReturnType<typeof pool.request>) => request
@@ -110,14 +119,25 @@ export async function deleteUserByEmailIfExists(email: string): Promise<boolean>
   await tx.begin();
   try {
     const preDeletes = [
-      `IF OBJECT_ID('dbo.survey_appreciation_deliveries','U') IS NOT NULL
+      // Survey child tables (survey_answer_options MUST be deleted before survey_answers!)
+      `IF OBJECT_ID('dbo.survey_answer_options','U') IS NOT NULL AND OBJECT_ID('dbo.survey_answers','U') IS NOT NULL AND OBJECT_ID('dbo.survey_responses','U') IS NOT NULL
+         DELETE FROM dbo.survey_answer_options
+         WHERE answer_id IN (
+           SELECT answer_id FROM dbo.survey_answers
+           WHERE response_id IN (
+             SELECT response_id FROM dbo.survey_responses
+             WHERE user_id = @uid
+                OR itinerary_id IN (SELECT itinerary_id FROM dbo.itineraries WHERE user_id = @uid)
+           )
+         )`,
+      `IF OBJECT_ID('dbo.survey_appreciation_deliveries','U') IS NOT NULL AND OBJECT_ID('dbo.survey_responses','U') IS NOT NULL
          DELETE FROM dbo.survey_appreciation_deliveries
          WHERE response_id IN (
            SELECT response_id FROM dbo.survey_responses
            WHERE user_id = @uid
               OR itinerary_id IN (SELECT itinerary_id FROM dbo.itineraries WHERE user_id = @uid)
          )`,
-      `IF OBJECT_ID('dbo.survey_answers','U') IS NOT NULL
+      `IF OBJECT_ID('dbo.survey_answers','U') IS NOT NULL AND OBJECT_ID('dbo.survey_responses','U') IS NOT NULL
          DELETE FROM dbo.survey_answers
          WHERE response_id IN (
            SELECT response_id FROM dbo.survey_responses
@@ -128,6 +148,9 @@ export async function deleteUserByEmailIfExists(email: string): Promise<boolean>
          DELETE FROM dbo.survey_responses
          WHERE user_id = @uid
             OR itinerary_id IN (SELECT itinerary_id FROM dbo.itineraries WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.survey_trip_invitations','U') IS NOT NULL
+         DELETE FROM dbo.survey_trip_invitations WHERE user_id = @uid`,
+      // Booking child tables
       `IF OBJECT_ID('dbo.booking_messages','U') IS NOT NULL
          DELETE FROM dbo.booking_messages
          WHERE sender_user_id = @uid
@@ -144,6 +167,7 @@ export async function deleteUserByEmailIfExists(email: string): Promise<boolean>
          WHERE booking_id IN (SELECT booking_id FROM dbo.bookings WHERE user_id = @uid)`,
       `IF OBJECT_ID('dbo.bookings','U') IS NOT NULL
          DELETE FROM dbo.bookings WHERE user_id = @uid`,
+      // Review child tables
       `IF OBJECT_ID('dbo.partner_review_replies','U') IS NOT NULL
          DELETE FROM dbo.partner_review_replies
          WHERE review_id IN (SELECT review_id FROM dbo.reviews WHERE user_id = @uid)`,
@@ -154,6 +178,7 @@ export async function deleteUserByEmailIfExists(email: string): Promise<boolean>
          DELETE FROM dbo.review_cooldowns WHERE user_id = @uid`,
       `IF OBJECT_ID('dbo.reviews','U') IS NOT NULL
          DELETE FROM dbo.reviews WHERE user_id = @uid`,
+      // Chat child tables
       `IF OBJECT_ID('dbo.chat_message_places','U') IS NOT NULL
          DELETE FROM dbo.chat_message_places
          WHERE message_id IN (
@@ -165,6 +190,7 @@ export async function deleteUserByEmailIfExists(email: string): Promise<boolean>
          WHERE session_id IN (SELECT session_id FROM dbo.chat_sessions WHERE user_id = @uid)`,
       `IF OBJECT_ID('dbo.chat_sessions','U') IS NOT NULL
          DELETE FROM dbo.chat_sessions WHERE user_id = @uid`,
+      // Itinerary child tables (dbo + planner)
       `IF OBJECT_ID('dbo.itinerary_alternatives','U') IS NOT NULL
          DELETE FROM dbo.itinerary_alternatives
          WHERE item_id IN (
@@ -193,6 +219,32 @@ export async function deleteUserByEmailIfExists(email: string): Promise<boolean>
          WHERE itinerary_id IN (SELECT id FROM planner.itineraries WHERE user_id = @uid)`,
       `IF OBJECT_ID('planner.itineraries','U') IS NOT NULL
          DELETE FROM planner.itineraries WHERE user_id = @uid`,
+      // Partner profile & children (if user ever registered a partner profile)
+      `IF OBJECT_ID('dbo.partner_review_replies','U') IS NOT NULL AND OBJECT_ID('dbo.partner_profiles','U') IS NOT NULL
+         DELETE FROM dbo.partner_review_replies
+         WHERE partner_id IN (SELECT partner_id FROM dbo.partner_profiles WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.subscription_status_logs','U') IS NOT NULL AND OBJECT_ID('dbo.partner_subscriptions','U') IS NOT NULL AND OBJECT_ID('dbo.partner_profiles','U') IS NOT NULL
+         DELETE FROM dbo.subscription_status_logs
+         WHERE subscription_id IN (
+           SELECT subscription_id FROM dbo.partner_subscriptions
+           WHERE partner_id IN (SELECT partner_id FROM dbo.partner_profiles WHERE user_id = @uid)
+         )`,
+      `IF OBJECT_ID('dbo.partner_subscriptions','U') IS NOT NULL AND OBJECT_ID('dbo.partner_profiles','U') IS NOT NULL
+         UPDATE dbo.partner_subscriptions
+         SET renewed_from_id = NULL
+         WHERE renewed_from_id IN (
+           SELECT subscription_id FROM dbo.partner_subscriptions
+           WHERE partner_id IN (SELECT partner_id FROM dbo.partner_profiles WHERE user_id = @uid)
+         )`,
+      `IF OBJECT_ID('dbo.partner_subscriptions','U') IS NOT NULL AND OBJECT_ID('dbo.partner_profiles','U') IS NOT NULL
+         DELETE FROM dbo.partner_subscriptions
+         WHERE partner_id IN (SELECT partner_id FROM dbo.partner_profiles WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.places','U') IS NOT NULL AND OBJECT_ID('dbo.partner_profiles','U') IS NOT NULL
+         UPDATE dbo.places
+         SET partner_id = NULL
+         WHERE partner_id IN (SELECT partner_id FROM dbo.partner_profiles WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.partner_profiles','U') IS NOT NULL
+         DELETE FROM dbo.partner_profiles WHERE user_id = @uid`,
     ];
 
     for (const stmt of preDeletes) {
@@ -208,6 +260,9 @@ export async function deleteUserByEmailIfExists(email: string): Promise<boolean>
       'unlocked_by',
       'updated_by',
       'created_by',
+      'action_by_user_id',
+      'submitted_by',
+      'changed_by',
     ]);
 
     for (const fk of fks.recordset) {

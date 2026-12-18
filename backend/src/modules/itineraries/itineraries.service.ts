@@ -36,17 +36,16 @@ const DAILY_ATTRACTION_TIMES = ['09:30', '13:30'];
 const DAILY_TRANSPORT_BUDGET = 80_000;
 
 /**
- * Tỷ lệ dự phòng (8% ngân sách đầu vào).
- * - Khi trong ngân sách: giữ 8% làm khoản dự phòng.
- * - Khi vượt ngân sách đề ra: dự phòng về 0% (0đ) và cộng thêm 8% ngân sách vào hạn mức chi tiêu tối đa.
+ * Tỷ lệ dự phòng (8% trích ra TỪ TRONG ngân sách đầu vào, KHÔNG cộng thêm ra ngoài — S1 Mục 7.4 & S4 Table 28).
+ * - Khi tổng chi phí các mục + 8% <= ngân sách: giữ đủ 8% làm dự phòng (nằm trong ngân sách).
+ * - Khi tổng chi phí các mục nằm giữa 92%..100% ngân sách: dự phòng = phần còn lại trong ngân sách (budget - itemsTotal).
+ * - Khi tổng chi phí các mục > ngân sách (vượt ngân sách): dự phòng về 0% (0đ), KHÔNG cộng thêm 8% ra ngoài.
  */
 export const CONTINGENCY_RATE = 0.08;
 
 export interface BudgetSummaryCalculation {
   contingency: number;
   estimatedTotal: number;
-  effectiveLimit: number;
-  extraLimitAmount: number;
   remainingBudget: number;
   overBudgetAmount: number;
   budgetStatus: 'within-budget' | 'over-budget';
@@ -59,40 +58,35 @@ export function calculateBudgetSummary(
 ): BudgetSummaryCalculation {
   const safeBudget = Math.max(0, budget);
   const safeItemsTotal = Math.max(0, itemsTotal);
-  const reserveBuffer = Math.ceil(safeBudget * CONTINGENCY_RATE);
+  const maxContingency = Math.ceil(safeBudget * CONTINGENCY_RATE);
 
-  if (safeItemsTotal + reserveBuffer <= safeBudget) {
-    const contingency = reserveBuffer;
-    const estimatedTotal = safeItemsTotal + contingency;
+  if (safeItemsTotal > safeBudget) {
+    // Vượt ngân sách: dự phòng về 0% (0đ), KHÔNG cộng thêm 8% ra ngoài
+    const contingency = 0;
+    const estimatedTotal = safeItemsTotal;
+    const remainingBudget = safeBudget - estimatedTotal;
     return {
       contingency,
       estimatedTotal,
-      effectiveLimit: safeBudget,
-      extraLimitAmount: 0,
-      remainingBudget: safeBudget - estimatedTotal,
-      overBudgetAmount: 0,
-      budgetStatus: 'within-budget',
-      isOverEnteredBudget: false,
+      remainingBudget,
+      overBudgetAmount: estimatedTotal - safeBudget,
+      budgetStatus: 'over-budget',
+      isOverEnteredBudget: true,
     };
   }
 
-  // Vượt ngân sách: dự phòng về 0%, cộng thêm 8% ngân sách vào hạn mức tối đa
-  const contingency = 0;
-  const estimatedTotal = safeItemsTotal;
-  const effectiveLimit = safeBudget + reserveBuffer;
-  const remainingBudget = effectiveLimit - estimatedTotal;
-  const overBudgetAmount = Math.max(estimatedTotal - effectiveLimit, 0);
-  const isOverEnteredBudget = estimatedTotal > safeBudget;
+  // Trong ngân sách: 8% dự phòng trích từ bên trong ngân sách (không bao giờ đẩy tổng vượt quá budget)
+  const contingency = Math.min(maxContingency, safeBudget - safeItemsTotal);
+  const estimatedTotal = safeItemsTotal + contingency;
+  const remainingBudget = safeBudget - estimatedTotal;
 
   return {
     contingency,
     estimatedTotal,
-    effectiveLimit,
-    extraLimitAmount: reserveBuffer,
     remainingBudget,
-    overBudgetAmount,
-    budgetStatus: isOverEnteredBudget ? 'over-budget' : 'within-budget',
-    isOverEnteredBudget,
+    overBudgetAmount: 0,
+    budgetStatus: 'within-budget',
+    isOverEnteredBudget: false,
   };
 }
 
@@ -510,10 +504,12 @@ export function generateItinerary(
 
   // ── 8. Thông báo động (sau vòng lặp) ──────────────────────────────────────
   if (finalContingency > 0) {
-    notices.push('Dự toán đã giữ khoản dự phòng bằng 8% ngân sách đã nhập.');
-  } else {
     notices.push(
-      `Do chi phí vượt ngân sách đề ra, khoản dự phòng đã chuyển về 0% và cộng thêm 8% ngân sách (+${budgetCalc.extraLimitAmount.toLocaleString('vi-VN')}đ) vào hạn mức tối đa thành ${budgetCalc.effectiveLimit.toLocaleString('vi-VN')}đ.`,
+      `Dự phòng ${finalContingency.toLocaleString('vi-VN')}đ được trích trực tiếp trong ngân sách đã nhập (tối đa 8%, không cộng thêm ra ngoài).`,
+    );
+  } else if (budgetCalc.isOverEnteredBudget) {
+    notices.push(
+      'Do chi phí thực tế đã vượt ngân sách đề ra, khoản dự phòng được đưa về 0% (không cộng thêm 8% ra ngoài).',
     );
   }
   if (needsStay && !accommodation) {
@@ -538,11 +534,8 @@ export function generateItinerary(
     notices.push('Bạn chưa chọn sở thích; địa điểm được chọn theo giá từ thấp đến cao, không ưu tiên chủ đề cụ thể.');
   }
   if (budgetCalc.isOverEnteredBudget) {
-    const overEntered = estimatedTotal - input.budget;
     notices.push(
-      budgetCalc.overBudgetAmount > 0
-        ? `Cảnh báo: Dự toán vượt ngân sách đề ra ${overEntered.toLocaleString('vi-VN')}đ (vượt hạn mức tối đa +8% là ${budgetCalc.overBudgetAmount.toLocaleString('vi-VN')}đ). Hãy tăng ngân sách, giảm số ngày, số khách, hoặc điều chỉnh hạng lưu trú.`
-        : `Cảnh báo: Dự toán vượt ngân sách đề ra ${overEntered.toLocaleString('vi-VN')}đ, hiện nằm trong hạn mức mở rộng +8% (${budgetCalc.effectiveLimit.toLocaleString('vi-VN')}đ).`,
+      `Cảnh báo: Dự toán vượt ngân sách đề ra ${budgetCalc.overBudgetAmount.toLocaleString('vi-VN')}đ. Hãy tăng ngân sách, giảm số ngày, số khách, hoặc điều chỉnh hạng lưu trú.`,
     );
   }
 
@@ -615,8 +608,6 @@ export function generateItinerary(
     suggestions,
     summary: {
       budget: input.budget,
-      effectiveLimit: budgetCalc.effectiveLimit,
-      extraLimitAmount: budgetCalc.extraLimitAmount,
       estimatedTotal,
       remainingBudget,
       budgetStatus: budgetCalc.budgetStatus,

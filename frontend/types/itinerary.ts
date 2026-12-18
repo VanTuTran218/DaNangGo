@@ -62,8 +62,6 @@ export interface GeneratedItinerary {
   suggestions: DaySuggestions[];
   summary: {
     budget: number;
-    effectiveLimit?: number;
-    extraLimitAmount?: number;
     estimatedTotal: number;
     remainingBudget: number;
     budgetStatus: 'within-budget' | 'over-budget';

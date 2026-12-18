@@ -73,32 +73,26 @@ export default function ManagedItineraryPage({
       return {
         contingency: 0,
         estimatedTotal: 0,
-        effectiveLimit: 0,
-        extraLimitAmount: 0,
         isOverEnteredBudget: false,
         overEnteredAmount: 0,
-        overMaxLimitAmount: 0,
       };
     }
     const itemsTotal = itinerary.items.reduce(
       (total, item) => total + item.unitPrice * item.quantity,
       0,
     );
-    const reserve8Percent = Math.ceil(itinerary.budget * 0.08);
-    const exceedsWithReserve = itemsTotal + reserve8Percent > itinerary.budget;
-    const contingency = exceedsWithReserve ? 0 : reserve8Percent;
-    const extraLimitAmount = exceedsWithReserve ? reserve8Percent : 0;
-    const effectiveLimit = itinerary.budget + extraLimitAmount;
+    const maxContingency = Math.ceil(itinerary.budget * 0.08);
+    // 8% dự phòng trích từ TRONG ngân sách, không cộng thêm ra ngoài; vượt ngân sách thì dự phòng = 0%
+    const isOverEnteredBudget = itemsTotal > itinerary.budget;
+    const contingency = isOverEnteredBudget
+      ? 0
+      : Math.min(maxContingency, Math.max(itinerary.budget - itemsTotal, 0));
     const estimatedTotal = itemsTotal + contingency;
-    const isOverEnteredBudget = estimatedTotal > itinerary.budget;
     return {
       contingency,
       estimatedTotal,
-      effectiveLimit,
-      extraLimitAmount,
       isOverEnteredBudget,
       overEnteredAmount: Math.max(estimatedTotal - itinerary.budget, 0),
-      overMaxLimitAmount: Math.max(estimatedTotal - effectiveLimit, 0),
     };
   }, [itinerary]);
 
@@ -299,10 +293,7 @@ export default function ManagedItineraryPage({
                 Cảnh báo vượt ngân sách đã đề ra!
               </p>
               <p className="text-xs leading-relaxed text-amber-900/90">
-                Tổng dự toán <b>{estimatedTotal.toLocaleString("vi-VN")}đ</b> vượt ngân sách đề ra (<b>{itinerary.budget.toLocaleString("vi-VN")}đ</b>) khoảng <b>{budgetCalc.overEnteredAmount.toLocaleString("vi-VN")}đ</b>. Khoản dự phòng đã về <b>0% (0đ)</b> và cộng thêm <b>8% (+{budgetCalc.extraLimitAmount.toLocaleString("vi-VN")}đ)</b> vào hạn mức chi tiêu tối đa thành <b>{budgetCalc.effectiveLimit.toLocaleString("vi-VN")}đ</b>
-                {budgetCalc.overMaxLimitAmount > 0
-                  ? ` — hiện vẫn vượt hạn mức tối đa ${budgetCalc.overMaxLimitAmount.toLocaleString("vi-VN")}đ.`
-                  : " — vẫn nằm trong hạn mức mở rộng (+8%)."}
+                Tổng dự toán <b>{estimatedTotal.toLocaleString("vi-VN")}đ</b> vượt ngân sách đề ra (<b>{itinerary.budget.toLocaleString("vi-VN")}đ</b>) khoảng <b>{budgetCalc.overEnteredAmount.toLocaleString("vi-VN")}đ</b>. Khoản dự phòng đã chuyển về <b>0% (0đ)</b> (8% dự phòng chỉ trích trong ngân sách, không cộng thêm ra ngoài).
               </p>
             </div>
           </div>
@@ -523,24 +514,17 @@ export default function ManagedItineraryPage({
           <div>
             <p className="text-sm text-gray-300">
               {budgetCalc.contingency > 0
-                ? `Dự toán (đã gồm khoản dự phòng 8%: ${budgetCalc.contingency.toLocaleString("vi-VN")}đ)`
-                : `Dự toán (Dự phòng: 0% · Hạn mức tối đa +8%: ${budgetCalc.effectiveLimit.toLocaleString("vi-VN")}đ)`}
+                ? `Dự toán (đã trích dự phòng trong ngân sách: ${budgetCalc.contingency.toLocaleString("vi-VN")}đ)`
+                : "Dự toán (Dự phòng: 0% — không cộng thêm 8% ra ngoài)"}
             </p>
             <p className="mt-1 text-2xl font-bold">{estimatedTotal.toLocaleString("vi-VN")}đ</p>
           </div>
           <div className="text-left sm:text-right">
             {budgetCalc.isOverEnteredBudget ? (
-              <>
-                <p className="text-sm font-bold text-amber-300 flex items-center gap-1.5 sm:justify-end">
-                  <AlertTriangle size={16} className="shrink-0" />
-                  Vượt ngân sách đề ra {budgetCalc.overEnteredAmount.toLocaleString("vi-VN")}đ
-                </p>
-                <p className="mt-0.5 text-xs text-gray-300">
-                  {budgetCalc.overMaxLimitAmount > 0
-                    ? `Vượt hạn mức tối đa (+8%): ${budgetCalc.overMaxLimitAmount.toLocaleString("vi-VN")}đ`
-                    : `Còn ${(budgetCalc.effectiveLimit - estimatedTotal).toLocaleString("vi-VN")}đ trong hạn mức mở rộng (+8%)`}
-                </p>
-              </>
+              <p className="text-sm font-bold text-amber-300 flex items-center gap-1.5 sm:justify-end">
+                <AlertTriangle size={16} className="shrink-0" />
+                Vượt ngân sách {budgetCalc.overEnteredAmount.toLocaleString("vi-VN")}đ
+              </p>
             ) : (
               <p className="text-sm font-semibold text-emerald-300">
                 Còn lại {(itinerary.budget - estimatedTotal).toLocaleString("vi-VN")}đ

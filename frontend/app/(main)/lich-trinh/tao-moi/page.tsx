@@ -278,17 +278,14 @@ export default function CreateItineraryPage() {
     transportCost +
     attractionsCost +
     entertainmentCost;
-  const reserveBuffer8Percent = Math.ceil(formData.budget * 0.08);
-  const exceedsBudgetWithReserve =
-    itemsTotalCost + reserveBuffer8Percent > formData.budget;
-  // Khi vượt ngân sách: dự phòng về 0% (0đ) và cộng thêm 8% ngân sách vào hạn mức tối đa
-  const contingencyCost = exceedsBudgetWithReserve ? 0 : reserveBuffer8Percent;
-  const extraLimitAmount = exceedsBudgetWithReserve ? reserveBuffer8Percent : 0;
-  const effectiveBudgetLimit = formData.budget + extraLimitAmount;
+  const maxContingency8Percent = Math.ceil(formData.budget * 0.08);
+  // 8% dự phòng trích từ TRONG ngân sách (không cộng thêm ra ngoài); vượt ngân sách thì dự phòng = 0%
+  const isOverEnteredBudget = itemsTotalCost > formData.budget;
+  const contingencyCost = isOverEnteredBudget
+    ? 0
+    : Math.min(maxContingency8Percent, Math.max(formData.budget - itemsTotalCost, 0));
   const currentTotal = itemsTotalCost + contingencyCost;
-  const isOverEnteredBudget = currentTotal > formData.budget;
   const overEnteredAmount = Math.max(currentTotal - formData.budget, 0);
-  const overMaxLimitAmount = Math.max(currentTotal - effectiveBudgetLimit, 0);
 
   const donutData = [
     { label: "Lưu trú", value: accommodationCost, color: "#C084FC" },
@@ -680,18 +677,8 @@ export default function CreateItineraryPage() {
                       <b className="text-amber-300">
                         {overEnteredAmount.toLocaleString("vi-VN")}đ
                       </b>
-                      . Khoản <b className="text-white">Dự phòng đã về 0%</b> và
-                      hệ thống đã cộng thêm{" "}
-                      <b className="text-white">
-                        8% ngân sách (+{extraLimitAmount.toLocaleString("vi-VN")}đ)
-                      </b>{" "}
-                      nâng hạn mức chi tiêu tối đa lên{" "}
-                      <b className="text-white">
-                        {effectiveBudgetLimit.toLocaleString("vi-VN")}đ
-                      </b>
-                      {overMaxLimitAmount > 0
-                        ? ` — hiện vẫn vượt hạn mức tối đa ${overMaxLimitAmount.toLocaleString("vi-VN")}đ.`
-                        : ` — vẫn nằm trong hạn mức mở rộng (+8%).`}
+                      . Khoản <b className="text-white">Dự phòng đã chuyển về 0% (0đ)</b>{" "}
+                      (8% dự phòng chỉ trích trong ngân sách, không cộng thêm ra ngoài).
                     </p>
                   </div>
                 </div>
@@ -812,33 +799,17 @@ export default function CreateItineraryPage() {
                       Vượt ngân sách đã đề ra!
                     </p>
                     <p>
-                      Ngân sách nhập:{" "}
+                      Ngân sách bạn nhập:{" "}
                       <b className="text-white">
                         {formData.budget.toLocaleString("vi-VN")}đ
                       </b>{" "}
-                      → Hạn mức tối đa (+8%):{" "}
-                      <b className="text-amber-200">
-                        {effectiveBudgetLimit.toLocaleString("vi-VN")}đ
+                      · Vượt:{" "}
+                      <b className="text-amber-300">
+                        {overEnteredAmount.toLocaleString("vi-VN")}đ
                       </b>
                     </p>
                     <p>
-                      Dự phòng: <b className="text-white">0% (0đ)</b> ·{" "}
-                      {overMaxLimitAmount > 0 ? (
-                        <>
-                          Vượt hạn mức tối đa:{" "}
-                          <b className="text-amber-300">
-                            {overMaxLimitAmount.toLocaleString("vi-VN")}đ
-                          </b>
-                        </>
-                      ) : (
-                        <>
-                          Còn{" "}
-                          <b className="text-emerald-300">
-                            {(effectiveBudgetLimit - currentTotal).toLocaleString("vi-VN")}đ
-                          </b>{" "}
-                          trong hạn mức +8%
-                        </>
-                      )}
+                      Dự phòng: <b className="text-white">0% (0đ)</b> (8% dự phòng trích trong ngân sách, không cộng thêm ra ngoài).
                     </p>
                   </div>
                 ) : (
@@ -851,7 +822,11 @@ export default function CreateItineraryPage() {
                     <b className="text-[#5EEAD4]">
                       {(formData.budget - currentTotal).toLocaleString("vi-VN")}đ
                     </b>{" "}
-                    theo dự toán (đã gồm 8% dự phòng).
+                    (đã trích{" "}
+                    <b className="text-[#FFFDF5]">
+                      {contingencyCost.toLocaleString("vi-VN")}đ
+                    </b>{" "}
+                    dự phòng trong ngân sách).
                   </p>
                 )}
 

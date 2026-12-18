@@ -126,38 +126,33 @@ test('builds a dated itinerary and multiplies per-person prices by party size', 
   assert.equal(itinerary.summary.costs.accommodation, 2_200_000);
   assert.equal(itinerary.summary.costs.food, 850_000);
   assert.equal(itemCosts + itinerary.summary.costs.contingency, itinerary.summary.estimatedTotal);
-  assert.equal(
-    itinerary.summary.estimatedTotal + itinerary.summary.remainingBudget,
-    itinerary.summary.effectiveLimit ?? standardInput.budget,
-  );
+  assert.equal(itinerary.summary.estimatedTotal + itinerary.summary.remainingBudget, standardInput.budget);
 });
 
-test('sets contingency to 0% and adds 8% of budget to spending limit when over budget', () => {
-  // Trường hợp trong ngân sách: giữ 8% dự phòng
+test('reserves 8% contingency inside budget (never added on top) and drops contingency to 0% when over budget', () => {
+  // Trong ngân sách: giữ đủ 8% dự phòng trích trong 3.000.000đ
   const within = calculateBudgetSummary(3_000_000, 2_500_000);
   assert.equal(within.contingency, 240_000);
   assert.equal(within.estimatedTotal, 2_740_000);
-  assert.equal(within.effectiveLimit, 3_000_000);
+  assert.equal(within.remainingBudget, 260_000);
   assert.equal(within.budgetStatus, 'within-budget');
   assert.equal(within.overBudgetAmount, 0);
 
-  // Trường hợp vượt ngân sách đề ra nhưng nằm trong hạn mức +8%
-  const slightlyOver = calculateBudgetSummary(3_000_000, 3_150_000);
-  assert.equal(slightlyOver.contingency, 0);
-  assert.equal(slightlyOver.estimatedTotal, 3_150_000);
-  assert.equal(slightlyOver.effectiveLimit, 3_240_000);
-  assert.equal(slightlyOver.extraLimitAmount, 240_000);
-  assert.equal(slightlyOver.budgetStatus, 'over-budget');
-  assert.equal(slightlyOver.overBudgetAmount, 0);
+  // Chi phí nằm giữa 92%..100% ngân sách: dự phòng chỉ lấy phần dư còn lại trong 3.000.000đ (không đẩy vượt ngân sách)
+  const tight = calculateBudgetSummary(3_000_000, 2_900_000);
+  assert.equal(tight.contingency, 100_000);
+  assert.equal(tight.estimatedTotal, 3_000_000);
+  assert.equal(tight.remainingBudget, 0);
+  assert.equal(tight.budgetStatus, 'within-budget');
+  assert.equal(tight.overBudgetAmount, 0);
 
-  // Trường hợp vượt xa hạn mức tối đa (ví dụ ngân sách 3.000.000đ, tổng các mục 20.490.000đ)
+  // Vượt ngân sách (VD: ngân sách 3.000.000đ, tổng các mục 20.490.000đ): dự phòng về 0%, không cộng 8% ra ngoài
   const farOver = calculateBudgetSummary(3_000_000, 20_490_000);
   assert.equal(farOver.contingency, 0);
   assert.equal(farOver.estimatedTotal, 20_490_000);
-  assert.equal(farOver.effectiveLimit, 3_240_000);
-  assert.equal(farOver.extraLimitAmount, 240_000);
+  assert.equal(farOver.remainingBudget, -17_490_000);
   assert.equal(farOver.budgetStatus, 'over-budget');
-  assert.equal(farOver.overBudgetAmount, 17_250_000);
+  assert.equal(farOver.overBudgetAmount, 17_490_000);
 });
 
 test('only includes the requested categories', () => {

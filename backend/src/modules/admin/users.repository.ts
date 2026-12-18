@@ -71,8 +71,23 @@ export async function updateUserStatus(id: number, status: 'ACTIVE' | 'LOCKED'):
   return result.recordset[0] ?? null;
 }
 
-export async function deleteUserByIdTx(id: number): Promise<boolean> {
+/**
+ * Xóa an toàn một tài khoản người dùng theo email (chạy idempotent khi khởi động server).
+ */
+export async function deleteUserByEmailIfExists(email: string): Promise<boolean> {
   const pool = getPool();
+  const found = await pool
+    .request()
+    .input('email', sql.VarChar(150), email.trim().toLowerCase())
+    .query<{ user_id: number }>(`
+      SELECT TOP (1) user_id
+      FROM dbo.users
+      WHERE LOWER(LTRIM(RTRIM(email))) = @email
+    `);
+
+  const id = found.recordset[0]?.user_id;
+  if (!id) return false;
+
   const fks = await pool.request().query<{
     schema_name: string;
     table_name: string;
@@ -94,7 +109,6 @@ export async function deleteUserByIdTx(id: number): Promise<boolean> {
   const tx = new sql.Transaction(pool);
   await tx.begin();
   try {
-    // 1. Dọn dẹp các bảng con cấp sâu theo đúng thứ tự khóa ngoại (tránh lỗi NO_ACTION)
     const preDeletes = [
       `IF OBJECT_ID('dbo.survey_appreciation_deliveries','U') IS NOT NULL
          DELETE FROM dbo.survey_appreciation_deliveries
@@ -114,8 +128,6 @@ export async function deleteUserByIdTx(id: number): Promise<boolean> {
          DELETE FROM dbo.survey_responses
          WHERE user_id = @uid
             OR itinerary_id IN (SELECT itinerary_id FROM dbo.itineraries WHERE user_id = @uid)`,
-      `IF OBJECT_ID('dbo.survey_trip_invitations','U') IS NOT NULL
-         DELETE FROM dbo.survey_trip_invitations WHERE user_id = @uid`,
       `IF OBJECT_ID('dbo.booking_messages','U') IS NOT NULL
          DELETE FROM dbo.booking_messages
          WHERE sender_user_id = @uid
@@ -187,7 +199,6 @@ export async function deleteUserByIdTx(id: number): Promise<boolean> {
       await new sql.Request(tx).input('uid', sql.Int, id).query(stmt);
     }
 
-    // 2. Xử lý nốt tất cả các bảng còn lại tham chiếu tới dbo.users
     const auditColumns = new Set([
       'approved_by',
       'confirmed_by',
@@ -220,10 +231,10 @@ export async function deleteUserByIdTx(id: number): Promise<boolean> {
 
     await tx.commit();
     return (del.rowsAffected[0] ?? 0) > 0;
-  } catch (err) {
+  } catch (error) {
     try {
       await tx.rollback();
     } catch {}
-    throw err;
+    throw error;
   }
 }

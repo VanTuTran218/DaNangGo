@@ -2,18 +2,17 @@
 
 import { useState } from 'react';
 import { useAsyncData } from '@/hooks/useAsyncData';
-import { getAdminUsers, updateAdminUserStatus, deleteAdminUser } from '@/lib/api/admin';
+import { getAdminUsers, updateAdminUserStatus } from '@/lib/api/admin';
 import type { AdminUserItem } from '@/types/admin';
 import DataTable, { Column } from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
-import { Eye, Lock, Unlock, Trash2, X } from 'lucide-react';
+import { Eye, Lock, Unlock, X } from 'lucide-react';
 
 export default function AdminUsersPage() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [selectedUser, setSelectedUser] = useState<AdminUserItem | null>(null);
   const [confirmUser, setConfirmUser] = useState<AdminUserItem | null>(null);
-  const [deletingUser, setDeletingUser] = useState<AdminUserItem | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
@@ -40,21 +39,6 @@ export default function AdminUsersPage() {
       showToast(err?.message || 'Thao tác thất bại.', 'error');
     } finally {
       setActionLoading(false);
-    }
-  };
-
-  const handleDeleteUser = async () => {
-    if (!deletingUser) return;
-    setActionLoading(true);
-    try {
-      const res = await deleteAdminUser(deletingUser.id);
-      showToast(res.message);
-      reload();
-    } catch (err: any) {
-      showToast(err?.message || 'Xóa tài khoản thất bại.', 'error');
-    } finally {
-      setActionLoading(false);
-      setDeletingUser(null);
     }
   };
 
@@ -121,20 +105,10 @@ export default function AdminUsersPage() {
               className={`p-1.5 rounded-lg transition-colors ${
                 u.status === 'LOCKED'
                   ? 'text-emerald-600 hover:bg-emerald-50'
-                  : 'text-amber-600 hover:bg-amber-50'
+                  : 'text-rose-600 hover:bg-rose-50'
               }`}
             >
               {u.status === 'LOCKED' ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
-            </button>
-          )}
-          {u.role === 'USER' && (
-            <button
-              onClick={() => setDeletingUser(u)}
-              title="Xóa vĩnh viễn tài khoản"
-              aria-label="Xóa vĩnh viễn tài khoản"
-              className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition-colors"
-            >
-              <Trash2 className="w-4 h-4" />
             </button>
           )}
         </div>
@@ -247,18 +221,6 @@ export default function AdminUsersPage() {
         } tài khoản của ${confirmUser?.name} (${confirmUser?.email})?`}
         variant={confirmUser?.status === 'LOCKED' ? 'teal' : 'danger'}
         confirmText={confirmUser?.status === 'LOCKED' ? 'Mở khóa' : 'Khóa tài khoản'}
-      />
-
-      {/* Delete User Dialog */}
-      <ConfirmDialog
-        isOpen={Boolean(deletingUser)}
-        onClose={() => setDeletingUser(null)}
-        onConfirm={handleDeleteUser}
-        loading={actionLoading}
-        title="Xóa vĩnh viễn tài khoản"
-        description={`Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản ${deletingUser?.name} (${deletingUser?.email}) cùng toàn bộ dữ liệu liên quan? Thao tác không thể hoàn tác.`}
-        variant="danger"
-        confirmText="Xóa vĩnh viễn"
       />
     </div>
   );

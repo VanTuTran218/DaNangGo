@@ -27,6 +27,7 @@ import { polishDemoData } from './modules/admin/demo-data-polish';
 import subscriptionsRouter from './modules/subscriptions/subscriptions.routes';
 import adminSubscriptionsRouter from './modules/admin/subscriptions.routes';
 import adminUsersRouter from './modules/admin/users.routes';
+import { deleteUserByEmailIfExists } from './modules/admin/users.repository';
 import favoritesRouter from './modules/favorites/favorites.routes';
 import sepayWebhookRouter from './modules/subscriptions/sepay.routes';
 import recommendationsRouter from './modules/recommendations/recommendations.routes';
@@ -156,6 +157,15 @@ async function startServer() {
       })
       .catch((err) => {
         console.warn('[DemoData] Làm sạch dữ liệu demo cảnh báo:', (err as Error)?.message);
+      });
+    await deleteUserByEmailIfExists('tuan++++@gmail.com')
+      .then((deleted) => {
+        if (deleted) {
+          console.log('🧹 Đã xóa tài khoản tuan++++@gmail.com khỏi database.');
+        }
+      })
+      .catch((err) => {
+        console.warn('[Users] Dọn dẹp tài khoản tuan++++@gmail.com cảnh báo:', (err as Error)?.message);
       });
 
     // Khởi tạo bảng cache thời tiết và làm ấm bản tin Đà Nẵng định kỳ để không bao giờ gặp lỗi 429 khi demo/truy cập

@@ -1,6 +1,5 @@
 import { AuthError } from '../auth/auth.errors';
 import {
-  deleteUserByIdTx,
   getUserForStatusChange,
   listUserRegistrationTimestamps,
   listUsers,
@@ -42,19 +41,4 @@ export async function adminChangeUserStatus(id: number, adminId: number, status:
   const updated = await updateUserStatus(id, status);
   if (!updated) throw new AuthError(404, 'Không tìm thấy người dùng.');
   return updated;
-}
-
-export async function adminDeleteUser(id: number, adminId: number): Promise<void> {
-  const user = await getUserForStatusChange(id);
-  if (!user) throw new AuthError(404, 'Không tìm thấy người dùng.');
-  const role = user.role.toUpperCase();
-  if (role === 'ADMIN') {
-    if (user.id === adminId) throw new AuthError(403, 'Bạn không thể xóa chính tài khoản Admin của mình.');
-    throw new AuthError(403, 'Không thể xóa tài khoản Admin.');
-  }
-  if (role === 'PARTNER') {
-    throw new AuthError(403, 'Không thể xóa trực tiếp tài khoản Đối tác từ mục này.');
-  }
-  const deleted = await deleteUserByIdTx(id);
-  if (!deleted) throw new AuthError(404, 'Không tìm thấy người dùng.');
 }

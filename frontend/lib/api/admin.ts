@@ -192,6 +192,20 @@ export async function updateAdminUserStatus(
         : "Đã mở khóa tài khoản.",
   };
 }
+
+export async function deleteAdminUser(
+  userId: string,
+): Promise<{ success: boolean; message: string }> {
+  const res = await apiRequest<{ success?: boolean; message?: string }>(
+    `/api/admin/users/${encodeURIComponent(userId)}`,
+    { method: "DELETE" },
+    { allowMissingSuccess: true },
+  );
+  return {
+    success: true,
+    message: res.message || "Đã xóa vĩnh viễn tài khoản người dùng.",
+  };
+}
 // GET /api/admin/partners — REAL API
 export async function getAdminPartners(params?: {
   status?: PartnerApprovalStatus | "ALL";

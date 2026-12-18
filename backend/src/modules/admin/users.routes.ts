@@ -2,7 +2,12 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth, requireRole } from '../../middleware/auth.middleware';
 import { AuthError } from '../auth/auth.errors';
-import { adminChangeUserStatus, adminGetUserDailyStats, adminListUsers } from './users.service';
+import {
+  adminChangeUserStatus,
+  adminDeleteUser,
+  adminGetUserDailyStats,
+  adminListUsers,
+} from './users.service';
 
 const router = Router();
 router.use(requireAuth('ADMIN'), requireRole('ADMIN'));
@@ -36,6 +41,13 @@ router.patch('/:id/status', async (req, res) => {
   if (!id.success || !body.success) throw new AuthError(400, 'ID hoặc trạng thái không hợp lệ.');
   const user = await adminChangeUserStatus(id.data, res.locals.authUserId as number, body.data.status);
   res.json({ data: user });
+});
+
+router.delete('/:id', async (req, res) => {
+  const id = z.coerce.number().int().positive().safeParse(req.params.id);
+  if (!id.success) throw new AuthError(400, 'ID người dùng không hợp lệ.');
+  await adminDeleteUser(id.data, res.locals.authUserId as number);
+  res.json({ success: true, message: 'Đã xóa vĩnh viễn tài khoản người dùng.' });
 });
 
 export default router;

@@ -70,3 +70,64 @@ export async function updateUserStatus(id: number, status: 'ACTIVE' | 'LOCKED'):
       FROM dbo.users u JOIN dbo.roles r ON r.role_id = u.role_id WHERE u.user_id = @id;`);
   return result.recordset[0] ?? null;
 }
+
+export async function deleteUserByIdTx(id: number): Promise<boolean> {
+  const pool = getPool();
+  const fks = await pool.request().query<{
+    schema_name: string;
+    table_name: string;
+    column_name: string;
+  }>(`
+    SELECT
+      OBJECT_SCHEMA_NAME(fk.parent_object_id) AS schema_name,
+      OBJECT_NAME(fk.parent_object_id) AS table_name,
+      COL_NAME(fkc.parent_object_id, fkc.parent_column_id) AS column_name
+    FROM sys.foreign_keys fk
+    INNER JOIN sys.foreign_key_columns fkc ON fk.object_id = fkc.constraint_object_id
+    WHERE fk.referenced_object_id = OBJECT_ID(N'dbo.users')
+    ORDER BY table_name
+  `);
+
+  const tx = new sql.Transaction(pool);
+  await tx.begin();
+  try {
+    const preDeletes = [
+      `IF OBJECT_ID('dbo.booking_messages','U') IS NOT NULL DELETE FROM dbo.booking_messages WHERE sender_user_id = @uid OR booking_id IN (SELECT booking_id FROM dbo.bookings WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.booking_status_logs','U') IS NOT NULL DELETE FROM dbo.booking_status_logs WHERE changed_by = @uid OR booking_id IN (SELECT booking_id FROM dbo.bookings WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.booking_items','U') IS NOT NULL DELETE FROM dbo.booking_items WHERE booking_id IN (SELECT booking_id FROM dbo.bookings WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.payments','U') IS NOT NULL DELETE FROM dbo.payments WHERE booking_id IN (SELECT booking_id FROM dbo.bookings WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.review_images','U') IS NOT NULL DELETE FROM dbo.review_images WHERE review_id IN (SELECT review_id FROM dbo.reviews WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.partner_review_replies','U') IS NOT NULL DELETE FROM dbo.partner_review_replies WHERE review_id IN (SELECT review_id FROM dbo.reviews WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.chat_message_places','U') IS NOT NULL DELETE FROM dbo.chat_message_places WHERE message_id IN (SELECT message_id FROM dbo.chat_messages WHERE session_id IN (SELECT session_id FROM dbo.chat_sessions WHERE user_id = @uid))`,
+      `IF OBJECT_ID('dbo.chat_messages','U') IS NOT NULL DELETE FROM dbo.chat_messages WHERE session_id IN (SELECT session_id FROM dbo.chat_sessions WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.itinerary_items','U') IS NOT NULL DELETE FROM dbo.itinerary_items WHERE day_id IN (SELECT day_id FROM dbo.itinerary_days WHERE itinerary_id IN (SELECT itinerary_id FROM dbo.itineraries WHERE user_id = @uid))`,
+      `IF OBJECT_ID('dbo.itinerary_alternatives','U') IS NOT NULL DELETE FROM dbo.itinerary_alternatives WHERE itinerary_id IN (SELECT itinerary_id FROM dbo.itineraries WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.itinerary_days','U') IS NOT NULL DELETE FROM dbo.itinerary_days WHERE itinerary_id IN (SELECT itinerary_id FROM dbo.itineraries WHERE user_id = @uid)`,
+    ];
+
+    for (const stmt of preDeletes) {
+      await new sql.Request(tx).input('uid', sql.Int, id).query(stmt);
+    }
+
+    for (const fk of fks.recordset) {
+      const safeSchema = fk.schema_name.replace(/]/g, ']]');
+      const safeTable = fk.table_name.replace(/]/g, ']]');
+      const safeCol = fk.column_name.replace(/]/g, ']]');
+      await new sql.Request(tx)
+        .input('uid', sql.Int, id)
+        .query(`DELETE FROM [${safeSchema}].[${safeTable}] WHERE [${safeCol}] = @uid`);
+    }
+
+    const del = await new sql.Request(tx)
+      .input('uid', sql.Int, id)
+      .query(`DELETE FROM dbo.users WHERE user_id = @uid`);
+
+    await tx.commit();
+    return (del.rowsAffected[0] ?? 0) > 0;
+  } catch (err) {
+    try {
+      await tx.rollback();
+    } catch {}
+    throw err;
+  }
+}

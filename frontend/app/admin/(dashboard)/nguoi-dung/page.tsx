@@ -49,12 +49,12 @@ export default function AdminUsersPage() {
     try {
       const res = await deleteAdminUser(deletingUser.id);
       showToast(res.message);
-      setDeletingUser(null);
       reload();
     } catch (err: any) {
       showToast(err?.message || 'Xóa tài khoản thất bại.', 'error');
     } finally {
       setActionLoading(false);
+      setDeletingUser(null);
     }
   };
 

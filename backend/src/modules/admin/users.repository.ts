@@ -77,13 +77,16 @@ export async function deleteUserByIdTx(id: number): Promise<boolean> {
     schema_name: string;
     table_name: string;
     column_name: string;
+    is_nullable: boolean;
   }>(`
-    SELECT
+    SELECT DISTINCT
       OBJECT_SCHEMA_NAME(fk.parent_object_id) AS schema_name,
       OBJECT_NAME(fk.parent_object_id) AS table_name,
-      COL_NAME(fkc.parent_object_id, fkc.parent_column_id) AS column_name
+      COL_NAME(fkc.parent_object_id, fkc.parent_column_id) AS column_name,
+      c.is_nullable
     FROM sys.foreign_keys fk
     INNER JOIN sys.foreign_key_columns fkc ON fk.object_id = fkc.constraint_object_id
+    INNER JOIN sys.columns c ON c.object_id = fkc.parent_object_id AND c.column_id = fkc.parent_column_id
     WHERE fk.referenced_object_id = OBJECT_ID(N'dbo.users')
     ORDER BY table_name
   `);
@@ -91,31 +94,124 @@ export async function deleteUserByIdTx(id: number): Promise<boolean> {
   const tx = new sql.Transaction(pool);
   await tx.begin();
   try {
+    // 1. Dọn dẹp các bảng con cấp sâu theo đúng thứ tự khóa ngoại (tránh lỗi NO_ACTION)
     const preDeletes = [
-      `IF OBJECT_ID('dbo.booking_messages','U') IS NOT NULL DELETE FROM dbo.booking_messages WHERE sender_user_id = @uid OR booking_id IN (SELECT booking_id FROM dbo.bookings WHERE user_id = @uid)`,
-      `IF OBJECT_ID('dbo.booking_status_logs','U') IS NOT NULL DELETE FROM dbo.booking_status_logs WHERE changed_by = @uid OR booking_id IN (SELECT booking_id FROM dbo.bookings WHERE user_id = @uid)`,
-      `IF OBJECT_ID('dbo.booking_items','U') IS NOT NULL DELETE FROM dbo.booking_items WHERE booking_id IN (SELECT booking_id FROM dbo.bookings WHERE user_id = @uid)`,
-      `IF OBJECT_ID('dbo.payments','U') IS NOT NULL DELETE FROM dbo.payments WHERE booking_id IN (SELECT booking_id FROM dbo.bookings WHERE user_id = @uid)`,
-      `IF OBJECT_ID('dbo.review_images','U') IS NOT NULL DELETE FROM dbo.review_images WHERE review_id IN (SELECT review_id FROM dbo.reviews WHERE user_id = @uid)`,
-      `IF OBJECT_ID('dbo.partner_review_replies','U') IS NOT NULL DELETE FROM dbo.partner_review_replies WHERE review_id IN (SELECT review_id FROM dbo.reviews WHERE user_id = @uid)`,
-      `IF OBJECT_ID('dbo.chat_message_places','U') IS NOT NULL DELETE FROM dbo.chat_message_places WHERE message_id IN (SELECT message_id FROM dbo.chat_messages WHERE session_id IN (SELECT session_id FROM dbo.chat_sessions WHERE user_id = @uid))`,
-      `IF OBJECT_ID('dbo.chat_messages','U') IS NOT NULL DELETE FROM dbo.chat_messages WHERE session_id IN (SELECT session_id FROM dbo.chat_sessions WHERE user_id = @uid)`,
-      `IF OBJECT_ID('dbo.itinerary_items','U') IS NOT NULL DELETE FROM dbo.itinerary_items WHERE day_id IN (SELECT day_id FROM dbo.itinerary_days WHERE itinerary_id IN (SELECT itinerary_id FROM dbo.itineraries WHERE user_id = @uid))`,
-      `IF OBJECT_ID('dbo.itinerary_alternatives','U') IS NOT NULL DELETE FROM dbo.itinerary_alternatives WHERE itinerary_id IN (SELECT itinerary_id FROM dbo.itineraries WHERE user_id = @uid)`,
-      `IF OBJECT_ID('dbo.itinerary_days','U') IS NOT NULL DELETE FROM dbo.itinerary_days WHERE itinerary_id IN (SELECT itinerary_id FROM dbo.itineraries WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.survey_appreciation_deliveries','U') IS NOT NULL
+         DELETE FROM dbo.survey_appreciation_deliveries
+         WHERE response_id IN (
+           SELECT response_id FROM dbo.survey_responses
+           WHERE user_id = @uid
+              OR itinerary_id IN (SELECT itinerary_id FROM dbo.itineraries WHERE user_id = @uid)
+         )`,
+      `IF OBJECT_ID('dbo.survey_answers','U') IS NOT NULL
+         DELETE FROM dbo.survey_answers
+         WHERE response_id IN (
+           SELECT response_id FROM dbo.survey_responses
+           WHERE user_id = @uid
+              OR itinerary_id IN (SELECT itinerary_id FROM dbo.itineraries WHERE user_id = @uid)
+         )`,
+      `IF OBJECT_ID('dbo.survey_responses','U') IS NOT NULL
+         DELETE FROM dbo.survey_responses
+         WHERE user_id = @uid
+            OR itinerary_id IN (SELECT itinerary_id FROM dbo.itineraries WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.survey_trip_invitations','U') IS NOT NULL
+         DELETE FROM dbo.survey_trip_invitations WHERE user_id = @uid`,
+      `IF OBJECT_ID('dbo.booking_messages','U') IS NOT NULL
+         DELETE FROM dbo.booking_messages
+         WHERE sender_user_id = @uid
+            OR booking_id IN (SELECT booking_id FROM dbo.bookings WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.booking_status_logs','U') IS NOT NULL
+         DELETE FROM dbo.booking_status_logs
+         WHERE changed_by = @uid
+            OR booking_id IN (SELECT booking_id FROM dbo.bookings WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.booking_items','U') IS NOT NULL
+         DELETE FROM dbo.booking_items
+         WHERE booking_id IN (SELECT booking_id FROM dbo.bookings WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.payments','U') IS NOT NULL
+         DELETE FROM dbo.payments
+         WHERE booking_id IN (SELECT booking_id FROM dbo.bookings WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.bookings','U') IS NOT NULL
+         DELETE FROM dbo.bookings WHERE user_id = @uid`,
+      `IF OBJECT_ID('dbo.partner_review_replies','U') IS NOT NULL
+         DELETE FROM dbo.partner_review_replies
+         WHERE review_id IN (SELECT review_id FROM dbo.reviews WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.review_images','U') IS NOT NULL
+         DELETE FROM dbo.review_images
+         WHERE review_id IN (SELECT review_id FROM dbo.reviews WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.review_cooldowns','U') IS NOT NULL
+         DELETE FROM dbo.review_cooldowns WHERE user_id = @uid`,
+      `IF OBJECT_ID('dbo.reviews','U') IS NOT NULL
+         DELETE FROM dbo.reviews WHERE user_id = @uid`,
+      `IF OBJECT_ID('dbo.chat_message_places','U') IS NOT NULL
+         DELETE FROM dbo.chat_message_places
+         WHERE message_id IN (
+           SELECT message_id FROM dbo.chat_messages
+           WHERE session_id IN (SELECT session_id FROM dbo.chat_sessions WHERE user_id = @uid)
+         )`,
+      `IF OBJECT_ID('dbo.chat_messages','U') IS NOT NULL
+         DELETE FROM dbo.chat_messages
+         WHERE session_id IN (SELECT session_id FROM dbo.chat_sessions WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.chat_sessions','U') IS NOT NULL
+         DELETE FROM dbo.chat_sessions WHERE user_id = @uid`,
+      `IF OBJECT_ID('dbo.itinerary_alternatives','U') IS NOT NULL
+         DELETE FROM dbo.itinerary_alternatives
+         WHERE item_id IN (
+           SELECT item_id FROM dbo.itinerary_items
+           WHERE day_id IN (
+             SELECT day_id FROM dbo.itinerary_days
+             WHERE itinerary_id IN (SELECT itinerary_id FROM dbo.itineraries WHERE user_id = @uid)
+           )
+         )`,
+      `IF OBJECT_ID('dbo.itinerary_items','U') IS NOT NULL
+         DELETE FROM dbo.itinerary_items
+         WHERE day_id IN (
+           SELECT day_id FROM dbo.itinerary_days
+           WHERE itinerary_id IN (SELECT itinerary_id FROM dbo.itineraries WHERE user_id = @uid)
+         )`,
+      `IF OBJECT_ID('dbo.itinerary_days','U') IS NOT NULL
+         DELETE FROM dbo.itinerary_days
+         WHERE itinerary_id IN (SELECT itinerary_id FROM dbo.itineraries WHERE user_id = @uid)`,
+      `IF OBJECT_ID('dbo.itineraries','U') IS NOT NULL
+         DELETE FROM dbo.itineraries WHERE user_id = @uid`,
+      `IF OBJECT_ID('planner.itinerary_items','U') IS NOT NULL
+         DELETE FROM planner.itinerary_items
+         WHERE itinerary_id IN (SELECT id FROM planner.itineraries WHERE user_id = @uid)`,
+      `IF OBJECT_ID('planner.itinerary_budgets','U') IS NOT NULL
+         DELETE FROM planner.itinerary_budgets
+         WHERE itinerary_id IN (SELECT id FROM planner.itineraries WHERE user_id = @uid)`,
+      `IF OBJECT_ID('planner.itineraries','U') IS NOT NULL
+         DELETE FROM planner.itineraries WHERE user_id = @uid`,
     ];
 
     for (const stmt of preDeletes) {
       await new sql.Request(tx).input('uid', sql.Int, id).query(stmt);
     }
 
+    // 2. Xử lý nốt tất cả các bảng còn lại tham chiếu tới dbo.users
+    const auditColumns = new Set([
+      'approved_by',
+      'confirmed_by',
+      'reviewed_by',
+      'moderated_by',
+      'locked_by',
+      'unlocked_by',
+      'updated_by',
+      'created_by',
+    ]);
+
     for (const fk of fks.recordset) {
       const safeSchema = fk.schema_name.replace(/]/g, ']]');
       const safeTable = fk.table_name.replace(/]/g, ']]');
       const safeCol = fk.column_name.replace(/]/g, ']]');
-      await new sql.Request(tx)
-        .input('uid', sql.Int, id)
-        .query(`DELETE FROM [${safeSchema}].[${safeTable}] WHERE [${safeCol}] = @uid`);
+      if (fk.is_nullable && auditColumns.has(fk.column_name.toLowerCase())) {
+        await new sql.Request(tx)
+          .input('uid', sql.Int, id)
+          .query(`UPDATE [${safeSchema}].[${safeTable}] SET [${safeCol}] = NULL WHERE [${safeCol}] = @uid`);
+      } else {
+        await new sql.Request(tx)
+          .input('uid', sql.Int, id)
+          .query(`DELETE FROM [${safeSchema}].[${safeTable}] WHERE [${safeCol}] = @uid`);
+      }
     }
 
     const del = await new sql.Request(tx)

@@ -1,4 +1,5 @@
 import { getPool, sql } from '../../config/db';
+import { calculateBudgetSummary } from './itineraries.service';
 import { isItineraryPreference } from './itineraries.service';
 import type {
   GeneratedItinerary,
@@ -277,10 +278,12 @@ export async function updateManagedItinerary(
     for (const item of update.items) {
       itemCosts[item.type === 'hotel' ? 'accommodation' : item.type === 'attraction' ? 'attractions' : item.type] += item.unitPrice * item.quantity;
     }
-    const contingency = Math.ceil(update.budget * 0.08);
-    const estimatedTotal = Object.values(itemCosts).reduce((sum, cost) => sum + cost, contingency);
-    const remainingBudget = update.budget - estimatedTotal;
-    const budgetStatus = remainingBudget >= 0 ? 'within-budget' : 'over-budget';
+    const itemsTotal = Object.values(itemCosts).reduce((sum, cost) => sum + cost, 0);
+    const budgetCalc = calculateBudgetSummary(update.budget, itemsTotal);
+    const contingency = budgetCalc.contingency;
+    const estimatedTotal = budgetCalc.estimatedTotal;
+    const remainingBudget = budgetCalc.remainingBudget;
+    const budgetStatus = budgetCalc.budgetStatus;
 
     await new sql.Request(transaction)
       .input('itineraryId', sql.BigInt, itineraryId)
@@ -333,7 +336,7 @@ export async function updateManagedItinerary(
       .input('budget', sql.Decimal(18, 2), update.budget)
       .input('estimatedTotal', sql.Decimal(18, 2), estimatedTotal)
       .input('remainingBudget', sql.Decimal(18, 2), remainingBudget)
-      .input('overBudgetAmount', sql.Decimal(18, 2), Math.max(-remainingBudget, 0))
+      .input('overBudgetAmount', sql.Decimal(18, 2), budgetCalc.overBudgetAmount)
       .input('budgetStatus', sql.NVarChar(20), budgetStatus)
       .input('accommodationCost', sql.Decimal(18, 2), itemCosts.accommodation)
       .input('foodCost', sql.Decimal(18, 2), itemCosts.food)

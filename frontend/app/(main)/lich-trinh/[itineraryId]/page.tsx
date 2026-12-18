@@ -3,7 +3,7 @@
 import { use, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Plus, Save, Trash2, MapPin, CalendarDays, ChevronDown } from "lucide-react";
+import { ArrowLeft, Plus, Save, Trash2, MapPin, CalendarDays, ChevronDown, AlertTriangle } from "lucide-react";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import {
@@ -68,11 +68,41 @@ export default function ManagedItineraryPage({
     return () => { active = false; };
   }, []);
 
-  const estimatedTotal = useMemo(() => {
-    if (!itinerary) return 0;
-    return itinerary.items.reduce((total, item) => total + item.unitPrice * item.quantity, 0)
-      + Math.ceil(itinerary.budget * 0.08);
+  const budgetCalc = useMemo(() => {
+    if (!itinerary) {
+      return {
+        contingency: 0,
+        estimatedTotal: 0,
+        effectiveLimit: 0,
+        extraLimitAmount: 0,
+        isOverEnteredBudget: false,
+        overEnteredAmount: 0,
+        overMaxLimitAmount: 0,
+      };
+    }
+    const itemsTotal = itinerary.items.reduce(
+      (total, item) => total + item.unitPrice * item.quantity,
+      0,
+    );
+    const reserve8Percent = Math.ceil(itinerary.budget * 0.08);
+    const exceedsWithReserve = itemsTotal + reserve8Percent > itinerary.budget;
+    const contingency = exceedsWithReserve ? 0 : reserve8Percent;
+    const extraLimitAmount = exceedsWithReserve ? reserve8Percent : 0;
+    const effectiveLimit = itinerary.budget + extraLimitAmount;
+    const estimatedTotal = itemsTotal + contingency;
+    const isOverEnteredBudget = estimatedTotal > itinerary.budget;
+    return {
+      contingency,
+      estimatedTotal,
+      effectiveLimit,
+      extraLimitAmount,
+      isOverEnteredBudget,
+      overEnteredAmount: Math.max(estimatedTotal - itinerary.budget, 0),
+      overMaxLimitAmount: Math.max(estimatedTotal - effectiveLimit, 0),
+    };
   }, [itinerary]);
+
+  const estimatedTotal = budgetCalc.estimatedTotal;
 
   const updateItem = (index: number, update: Partial<ManagedItineraryItem>) => {
     setItinerary((current) => current ? {
@@ -258,6 +288,25 @@ export default function ManagedItineraryPage({
 
         {error && <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
         {notice && <div role="status" className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{notice}</div>}
+        {budgetCalc.isOverEnteredBudget && (
+          <div
+            role="alert"
+            className="mb-5 flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3.5 text-sm text-amber-950"
+          >
+            <AlertTriangle size={20} className="mt-0.5 shrink-0 text-amber-600" />
+            <div className="space-y-0.5">
+              <p className="font-bold text-amber-900">
+                Cảnh báo vượt ngân sách đã đề ra!
+              </p>
+              <p className="text-xs leading-relaxed text-amber-900/90">
+                Tổng dự toán <b>{estimatedTotal.toLocaleString("vi-VN")}đ</b> vượt ngân sách đề ra (<b>{itinerary.budget.toLocaleString("vi-VN")}đ</b>) khoảng <b>{budgetCalc.overEnteredAmount.toLocaleString("vi-VN")}đ</b>. Khoản dự phòng đã về <b>0% (0đ)</b> và cộng thêm <b>8% (+{budgetCalc.extraLimitAmount.toLocaleString("vi-VN")}đ)</b> vào hạn mức chi tiêu tối đa thành <b>{budgetCalc.effectiveLimit.toLocaleString("vi-VN")}đ</b>
+                {budgetCalc.overMaxLimitAmount > 0
+                  ? ` — hiện vẫn vượt hạn mức tối đa ${budgetCalc.overMaxLimitAmount.toLocaleString("vi-VN")}đ.`
+                  : " — vẫn nằm trong hạn mức mở rộng (+8%)."}
+              </p>
+            </div>
+          </div>
+        )}
 
         <section className="mb-8 rounded-2xl bg-white p-5 shadow-sm sm:p-6">
           <h2 className="mb-5 flex items-center gap-2 text-lg font-bold text-gray-900"><CalendarDays size={19} className="text-emerald-600" /> Thông tin chuyến đi</h2>
@@ -470,14 +519,34 @@ export default function ManagedItineraryPage({
           })}
         </section>
 
-        <section className="flex flex-col gap-2 rounded-2xl bg-gray-900 p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <section className="flex flex-col gap-3 rounded-2xl bg-gray-900 p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div>
-            <p className="text-sm text-gray-300">Dự toán (đã gồm khoản dự phòng 8%)</p>
+            <p className="text-sm text-gray-300">
+              {budgetCalc.contingency > 0
+                ? `Dự toán (đã gồm khoản dự phòng 8%: ${budgetCalc.contingency.toLocaleString("vi-VN")}đ)`
+                : `Dự toán (Dự phòng: 0% · Hạn mức tối đa +8%: ${budgetCalc.effectiveLimit.toLocaleString("vi-VN")}đ)`}
+            </p>
             <p className="mt-1 text-2xl font-bold">{estimatedTotal.toLocaleString("vi-VN")}đ</p>
           </div>
-          <p className={`text-sm font-semibold ${estimatedTotal > itinerary.budget ? "text-amber-300" : "text-emerald-300"}`}>
-            {estimatedTotal > itinerary.budget ? `Vượt ngân sách ${(estimatedTotal - itinerary.budget).toLocaleString("vi-VN")}đ` : `Còn lại ${(itinerary.budget - estimatedTotal).toLocaleString("vi-VN")}đ`}
-          </p>
+          <div className="text-left sm:text-right">
+            {budgetCalc.isOverEnteredBudget ? (
+              <>
+                <p className="text-sm font-bold text-amber-300 flex items-center gap-1.5 sm:justify-end">
+                  <AlertTriangle size={16} className="shrink-0" />
+                  Vượt ngân sách đề ra {budgetCalc.overEnteredAmount.toLocaleString("vi-VN")}đ
+                </p>
+                <p className="mt-0.5 text-xs text-gray-300">
+                  {budgetCalc.overMaxLimitAmount > 0
+                    ? `Vượt hạn mức tối đa (+8%): ${budgetCalc.overMaxLimitAmount.toLocaleString("vi-VN")}đ`
+                    : `Còn ${(budgetCalc.effectiveLimit - estimatedTotal).toLocaleString("vi-VN")}đ trong hạn mức mở rộng (+8%)`}
+                </p>
+              </>
+            ) : (
+              <p className="text-sm font-semibold text-emerald-300">
+                Còn lại {(itinerary.budget - estimatedTotal).toLocaleString("vi-VN")}đ
+              </p>
+            )}
+          </div>
         </section>
       </main>
     </PageShell>

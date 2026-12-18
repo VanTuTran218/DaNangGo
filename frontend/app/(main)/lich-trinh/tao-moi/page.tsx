@@ -18,6 +18,7 @@ import {
   Pencil,
   Layers,
   CheckCircle2,
+  AlertTriangle,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Navbar from "@/components/layout/Navbar";
@@ -271,15 +272,23 @@ export default function CreateItineraryPage() {
   const entertainmentCost = allRenderedItems
     .filter((item) => item.type === "entertainment")
     .reduce((total, item) => total + (item.estimatedCost ?? 0), 0);
-  const contingencyCost = itinerary?.summary.costs.contingency ?? 0;
-
-  const currentTotal =
+  const itemsTotalCost =
     accommodationCost +
     foodCost +
     transportCost +
     attractionsCost +
-    entertainmentCost +
-    contingencyCost;
+    entertainmentCost;
+  const reserveBuffer8Percent = Math.ceil(formData.budget * 0.08);
+  const exceedsBudgetWithReserve =
+    itemsTotalCost + reserveBuffer8Percent > formData.budget;
+  // Khi vượt ngân sách: dự phòng về 0% (0đ) và cộng thêm 8% ngân sách vào hạn mức tối đa
+  const contingencyCost = exceedsBudgetWithReserve ? 0 : reserveBuffer8Percent;
+  const extraLimitAmount = exceedsBudgetWithReserve ? reserveBuffer8Percent : 0;
+  const effectiveBudgetLimit = formData.budget + extraLimitAmount;
+  const currentTotal = itemsTotalCost + contingencyCost;
+  const isOverEnteredBudget = currentTotal > formData.budget;
+  const overEnteredAmount = Math.max(currentTotal - formData.budget, 0);
+  const overMaxLimitAmount = Math.max(currentTotal - effectiveBudgetLimit, 0);
 
   const donutData = [
     { label: "Lưu trú", value: accommodationCost, color: "#C084FC" },
@@ -641,6 +650,62 @@ export default function CreateItineraryPage() {
             </div>
           </motion.div>
 
+          {/* Prominent Over-Budget Warning Banner */}
+          {isOverEnteredBudget && (
+            <motion.div
+              role="alert"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mb-7 rounded-2xl border border-rose-400/45 bg-gradient-to-r from-rose-500/18 via-amber-500/14 to-rose-500/12 p-4 sm:p-5 shadow-[0_14px_34px_rgba(244,63,94,0.16)]"
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-rose-400/45 bg-rose-500/20 text-rose-300">
+                    <AlertTriangle className="h-5 w-5" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-extrabold text-rose-200">
+                      Cảnh báo vượt ngân sách đã đề ra!
+                    </p>
+                    <p className="text-xs leading-relaxed text-[#F5D5CE]">
+                      Tổng dự toán{" "}
+                      <b className="text-white">
+                        {currentTotal.toLocaleString("vi-VN")}đ
+                      </b>{" "}
+                      đã vượt ngân sách bạn nhập (
+                      <b className="text-white">
+                        {formData.budget.toLocaleString("vi-VN")}đ
+                      </b>
+                      ) khoảng{" "}
+                      <b className="text-amber-300">
+                        {overEnteredAmount.toLocaleString("vi-VN")}đ
+                      </b>
+                      . Khoản <b className="text-white">Dự phòng đã về 0%</b> và
+                      hệ thống đã cộng thêm{" "}
+                      <b className="text-white">
+                        8% ngân sách (+{extraLimitAmount.toLocaleString("vi-VN")}đ)
+                      </b>{" "}
+                      nâng hạn mức chi tiêu tối đa lên{" "}
+                      <b className="text-white">
+                        {effectiveBudgetLimit.toLocaleString("vi-VN")}đ
+                      </b>
+                      {overMaxLimitAmount > 0
+                        ? ` — hiện vẫn vượt hạn mức tối đa ${overMaxLimitAmount.toLocaleString("vi-VN")}đ.`
+                        : ` — vẫn nằm trong hạn mức mở rộng (+8%).`}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openWizardAt(0)}
+                  className="shrink-0 self-start sm:self-center rounded-xl border border-amber-300/45 bg-amber-400/20 px-4 py-2 text-xs font-bold text-amber-100 hover:bg-amber-400/30 transition-colors cursor-pointer"
+                >
+                  Điều chỉnh ngân sách
+                </button>
+              </div>
+            </motion.div>
+          )}
+
           {/* Main 2+1 Grid */}
           <div className="grid grid-cols-1 gap-7 lg:grid-cols-3">
             {/* Left Timeline Column */}
@@ -728,8 +793,8 @@ export default function CreateItineraryPage() {
                   </h3>
                   <div
                     className={`rounded-full border px-2.5 py-1 text-[11px] font-bold whitespace-nowrap ${
-                      currentTotal > (itinerary?.summary.budget ?? 0)
-                        ? "border-[#E87B39]/45 bg-[#E87B39]/15 text-[#F0B47C]"
+                      isOverEnteredBudget
+                        ? "border-rose-400/50 bg-rose-500/18 text-rose-200"
                         : "border-[#2DD4BF]/40 bg-[#2DD4BF]/14 text-[#5EEAD4]"
                     }`}
                   >
@@ -737,17 +802,58 @@ export default function CreateItineraryPage() {
                   </div>
                 </div>
 
-                <p className="mb-5 text-xs leading-relaxed text-[#9AB6BF]">
-                  Ngân sách bạn nhập:{" "}
-                  <b className="text-[#FFFDF5]">
-                    {formData.budget.toLocaleString("vi-VN")}đ
-                  </b>
-                  .
-                  {currentTotal > formData.budget
-                    ? ` Dự toán vượt khoảng ${(currentTotal - formData.budget).toLocaleString("vi-VN")}đ.`
-                    : ` Còn khoảng ${(formData.budget - currentTotal).toLocaleString("vi-VN")}đ theo dự toán.`}{" "}
-                  Bạn có thể bỏ qua cảnh báo và tự điều chỉnh.
-                </p>
+                {isOverEnteredBudget ? (
+                  <div
+                    role="alert"
+                    className="mb-5 rounded-xl border border-rose-400/40 bg-rose-500/14 p-3.5 text-xs leading-relaxed text-rose-100 space-y-1.5"
+                  >
+                    <p className="font-bold text-rose-200 flex items-center gap-1.5">
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
+                      Vượt ngân sách đã đề ra!
+                    </p>
+                    <p>
+                      Ngân sách nhập:{" "}
+                      <b className="text-white">
+                        {formData.budget.toLocaleString("vi-VN")}đ
+                      </b>{" "}
+                      → Hạn mức tối đa (+8%):{" "}
+                      <b className="text-amber-200">
+                        {effectiveBudgetLimit.toLocaleString("vi-VN")}đ
+                      </b>
+                    </p>
+                    <p>
+                      Dự phòng: <b className="text-white">0% (0đ)</b> ·{" "}
+                      {overMaxLimitAmount > 0 ? (
+                        <>
+                          Vượt hạn mức tối đa:{" "}
+                          <b className="text-amber-300">
+                            {overMaxLimitAmount.toLocaleString("vi-VN")}đ
+                          </b>
+                        </>
+                      ) : (
+                        <>
+                          Còn{" "}
+                          <b className="text-emerald-300">
+                            {(effectiveBudgetLimit - currentTotal).toLocaleString("vi-VN")}đ
+                          </b>{" "}
+                          trong hạn mức +8%
+                        </>
+                      )}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="mb-5 text-xs leading-relaxed text-[#9AB6BF]">
+                    Ngân sách bạn nhập:{" "}
+                    <b className="text-[#FFFDF5]">
+                      {formData.budget.toLocaleString("vi-VN")}đ
+                    </b>
+                    . Còn khoảng{" "}
+                    <b className="text-[#5EEAD4]">
+                      {(formData.budget - currentTotal).toLocaleString("vi-VN")}đ
+                    </b>{" "}
+                    theo dự toán (đã gồm 8% dự phòng).
+                  </p>
+                )}
 
                 <div className="mb-6">
                   <BudgetDonutChart

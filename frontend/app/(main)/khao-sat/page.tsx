@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   Send,
@@ -58,10 +59,17 @@ import SurveyCustomForm, {
 } from "@/components/survey/SurveyCustomForm";
 import { ApiError } from "@/lib/api/client";
 
-export default function SurveyPage() {
+function SurveyPageContent() {
   const { user } = useAuth();
-  const [customSurveyId, setCustomSurveyId] = useState<number | null>(null);
-  const [quickOpen, setQuickOpen] = useState(false);
+  const searchParams = useSearchParams();
+
+  const rawSurveyId = Number(searchParams.get("surveyId"));
+  const customSurveyId =
+    Number.isSafeInteger(rawSurveyId) && rawSurveyId > 0 ? rawSurveyId : null;
+  const modeParam = searchParams.get("mode");
+  const itineraryId = searchParams.get("itineraryId");
+
+  const [quickOpen, setQuickOpen] = useState(modeParam === "quick");
   const [formData, setFormData] = useState<FullSurveyFormData>(
     INITIAL_FULL_SURVEY_DATA,
   );
@@ -75,27 +83,27 @@ export default function SurveyPage() {
   const [toast, setToast] = useState<ToastItem | null>(null);
   const [alreadyCompletedForTrip, setAlreadyCompletedForTrip] = useState(false);
 
-  // Đọc tham số URL (nếu có gắn với lịch trình cụ thể)
-  const [itineraryId, setItineraryId] = useState<string | null>(null);
+  // Đồng bộ tham số URL (mode=quick, itineraryId) mỗi khi query string thay đổi mà không cần F5
+  useEffect(() => {
+    if (modeParam === "quick") {
+      setQuickOpen(true);
+    }
+  }, [modeParam]);
+
+  useEffect(() => {
+    if (itineraryId) {
+      const meta = getSurveyInviteMeta();
+      setAlreadyCompletedForTrip(meta.completedItineraries.includes(itineraryId));
+    } else {
+      setAlreadyCompletedForTrip(false);
+    }
+  }, [itineraryId]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get("mode") === "quick") setQuickOpen(true);
-      const surveyId = Number(params.get("surveyId"));
-      if (Number.isSafeInteger(surveyId) && surveyId > 0)
-        setCustomSurveyId(surveyId);
-      const itin = params.get("itineraryId");
-      if (itin) {
-        setItineraryId(itin);
-        // Kiểm tra xem lịch trình này đã làm khảo sát chưa
-        const meta = getSurveyInviteMeta();
-        if (meta.completedItineraries.includes(itin)) {
-          setAlreadyCompletedForTrip(true);
-        }
-      }
+      window.scrollTo({ top: 0 });
     }
-  }, []);
+  }, [customSurveyId]);
 
   // Khôi phục bản nháp từ sessionStorage khi mount
   useEffect(() => {
@@ -644,5 +652,19 @@ export default function SurveyPage() {
       {/* TOAST THÔNG BÁO DÙNG CHUNG CỦA DỰ ÁN */}
       <ToastNotification toast={toast} onClose={() => setToast(null)} />
     </div>
+  );
+}
+
+export default function SurveyPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">
+          Đang tải trang khảo sát...
+        </div>
+      }
+    >
+      <SurveyPageContent />
+    </Suspense>
   );
 }

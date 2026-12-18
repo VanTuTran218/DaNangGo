@@ -80,9 +80,17 @@ export default function SurveyCustomForm({ id }: { id: number }) {
         {done ? (
           <div
             role="status"
-            className="mt-8 rounded-2xl bg-teal-50 p-6 text-teal-800"
+            className="mt-8 rounded-2xl bg-teal-50 p-6 text-teal-800 space-y-4"
           >
-            Đã lưu phản hồi của bạn. Cảm ơn bạn đã đóng góp!
+            <p className="font-semibold">
+              Đã lưu phản hồi của bạn. Cảm ơn bạn đã đóng góp!
+            </p>
+            <Link
+              href="/khao-sat"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 text-sm font-semibold transition-colors"
+            >
+              ← Quay lại trang khảo sát
+            </Link>
           </div>
         ) : survey ? (
           <form

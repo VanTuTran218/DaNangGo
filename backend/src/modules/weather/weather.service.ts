@@ -13,6 +13,12 @@ import {
   type MetNoPayload,
 } from './weather.metno';
 import {
+  applyMetarObservation,
+  clearMetarCache,
+  fetchVvdnMetarObservation,
+  isWithinVvdnRadius,
+} from './weather.metar';
+import {
   VIETNAM_TIMEZONE,
   addDaysVN,
   diffDaysVN,
@@ -61,6 +67,7 @@ export function clearWeatherCache(): void {
   inFlightRequests.clear();
   openMeteoCooldownUntilMs = 0;
   metNoCooldownUntilMs = 0;
+  clearMetarCache();
 }
 
 /**
@@ -116,15 +123,18 @@ function syncCurrentToNowIfStale(
     return base.current;
   }
 
+  const syncedIsDay = matchedHour.isDay ?? (matchedHour.hour >= 6 && matchedHour.hour < 18);
+  const syncedCode = matchedHour.weatherCode ?? base.current.weatherCode;
+
   return {
     ...base.current,
     time: matchedHour.time,
-    isDay: matchedHour.isDay ?? (matchedHour.hour >= 6 && matchedHour.hour < 18),
+    isDay: syncedIsDay,
     temperature: matchedHour.temperature ?? base.current.temperature,
     apparentTemperature:
       matchedHour.temperature !== null ? matchedHour.temperature : base.current.apparentTemperature,
-    weatherCode: matchedHour.weatherCode ?? base.current.weatherCode,
-    description: matchedHour.description || base.current.description,
+    weatherCode: syncedCode,
+    description: matchedHour.description || describeWmoCode(syncedCode, syncedIsDay),
     precipitationProbability:
       matchedHour.precipitationProbability ?? base.current.precipitationProbability,
     precipitation: matchedHour.precipitation ?? base.current.precipitation,
@@ -217,9 +227,42 @@ const WMO_DESCRIPTION_VI: Record<number, string> = {
   99: 'Giông kèm mưa đá lớn',
 };
 
-export function describeWmoCode(code: number | null): string {
+export function describeWmoCode(code: number | null, isDay?: boolean | null): string {
   if (code === null || !Number.isFinite(code)) return 'Chưa có mô tả thời tiết';
+  if (isDay === true) {
+    if (code === 0) return 'Trời nắng';
+    if (code === 1) return 'Nắng ít mây';
+    if (code === 2) return 'Nắng nhẹ';
+  }
   return WMO_DESCRIPTION_VI[code] ?? 'Thời tiết biến đổi';
+}
+
+/**
+ * Các mô hình dự báo số trị (Open-Meteo/ECMWF/GFS) tại vùng ven biển nhiệt đới như Đà Nẵng
+ * thường phát sinh nhiễu "mưa phùn ảo" 0.01–0.1mm dù xác suất mưa thấp và lượng mưa thực bằng 0.
+ * Khi mã là 51/53 nhưng lượng mưa < 0.15mm, rain < 0.1mm và xác suất < 40%, quy đổi lại theo độ che phủ mây.
+ */
+function sanitizeGhostDrizzleCode(
+  code: number | null,
+  opts: {
+    precipitation: number | null;
+    rain: number | null;
+    precipitationProbability: number | null;
+    cloudCover: number | null;
+  },
+): number | null {
+  if (code !== 51 && code !== 53) return code;
+  if (opts.cloudCover === null) return code;
+  const precip = opts.precipitation ?? 0;
+  const rain = opts.rain ?? 0;
+  const prob = opts.precipitationProbability;
+  const isTinyTrace = precip < 0.15 && rain < 0.1;
+  const isLowProb = prob === null || prob < 40;
+  if (!isTinyTrace || !isLowProb) return code;
+  if (opts.cloudCover < 20) return 0;
+  if (opts.cloudCover < 50) return 1;
+  if (opts.cloudCover < 80) return 2;
+  return 3;
 }
 
 function toNullableNumber(value: unknown): number | null {
@@ -354,6 +397,8 @@ interface OpenMeteoPayload {
     apparent_temperature?: number | null;
     relative_humidity_2m?: number | null;
     precipitation?: number | null;
+    rain?: number | null;
+    cloud_cover?: number | null;
     is_day?: 0 | 1 | null;
     weather_code?: number | null;
     wind_speed_10m?: number | null;
@@ -364,6 +409,8 @@ interface OpenMeteoPayload {
     temperature_2m?: Array<number | null>;
     precipitation_probability?: Array<number | null>;
     precipitation?: Array<number | null>;
+    rain?: Array<number | null>;
+    cloud_cover?: Array<number | null>;
     is_day?: Array<0 | 1 | null>;
     weather_code?: Array<number | null>;
     wind_speed_10m?: Array<number | null>;
@@ -393,11 +440,11 @@ function buildOpenMeteoUrl(lat: number, lon: number, days: number): string {
   url.searchParams.set('forecast_days', String(days));
   url.searchParams.set(
     'current',
-    'temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,is_day,weather_code,wind_speed_10m,wind_gusts_10m'
+    'temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,rain,cloud_cover,is_day,weather_code,wind_speed_10m,wind_gusts_10m'
   );
   url.searchParams.set(
     'hourly',
-    'temperature_2m,precipitation_probability,precipitation,is_day,weather_code,wind_speed_10m,uv_index'
+    'temperature_2m,precipitation_probability,precipitation,rain,cloud_cover,is_day,weather_code,wind_speed_10m,uv_index'
   );
   url.searchParams.set(
     'daily',
@@ -431,19 +478,34 @@ function normalizeOpenMeteoPayload(
   const hourly: WeatherHourlyItem[] = hourlyTimes.map((isoTime, idx) => {
     const [datePart = '', timePart = '00:00'] = isoTime.split('T');
     const hour = Number(timePart.slice(0, 2)) || 0;
-    const weatherCode = toNullableNumber(raw.hourly?.weather_code?.[idx]);
+    const isDay = normalizeIsDay(raw.hourly?.is_day?.[idx]);
+    const rawWeatherCode = toNullableNumber(raw.hourly?.weather_code?.[idx]);
+    const precipitationProbability = toNullableNumber(raw.hourly?.precipitation_probability?.[idx]);
+    const rawPrecipitation = toNullableNumber(raw.hourly?.precipitation?.[idx]);
+    const rain = toNullableNumber(raw.hourly?.rain?.[idx]);
+    const cloudCover = toNullableNumber(raw.hourly?.cloud_cover?.[idx]);
+    const weatherCode = sanitizeGhostDrizzleCode(rawWeatherCode, {
+      precipitation: rawPrecipitation,
+      rain,
+      precipitationProbability,
+      cloudCover,
+    });
+    const precipitation =
+      rawWeatherCode !== weatherCode && rawPrecipitation !== null && rawPrecipitation < 0.15
+        ? 0
+        : rawPrecipitation;
     return {
       time: isoTime,
       date: datePart,
       hour,
       hourLabel: `${String(hour).padStart(2, '0')}:00`,
       period: hourToPeriod(hour),
-      isDay: normalizeIsDay(raw.hourly?.is_day?.[idx]),
+      isDay,
       temperature: toNullableNumber(raw.hourly?.temperature_2m?.[idx]),
       weatherCode,
-      description: describeWmoCode(weatherCode),
-      precipitationProbability: toNullableNumber(raw.hourly?.precipitation_probability?.[idx]),
-      precipitation: toNullableNumber(raw.hourly?.precipitation?.[idx]),
+      description: describeWmoCode(weatherCode, isDay),
+      precipitationProbability,
+      precipitation,
       windSpeed: toNullableNumber(raw.hourly?.wind_speed_10m?.[idx]),
       uvIndex: toNullableNumber(raw.hourly?.uv_index?.[idx]),
     };
@@ -470,7 +532,8 @@ function normalizeOpenMeteoPayload(
 
   let current: WeatherCurrent | null = null;
   if (raw.current && typeof raw.current.time === 'string') {
-    const code = toNullableNumber(raw.current.weather_code);
+    const rawCode = toNullableNumber(raw.current.weather_code);
+    const isDay = normalizeIsDay(raw.current.is_day);
     const [curDate = '', curTimePart = '00:00'] = raw.current.time.split('T');
     const curHour = Number(curTimePart.slice(0, 2));
     // Khớp theo ngày + giờ vì Open-Meteo trả current theo mốc 15 phút (VD 08:30) còn hourly theo mốc giờ tròn (08:00)
@@ -478,15 +541,27 @@ function normalizeOpenMeteoPayload(
       hourly.find((h) => h.time === raw.current?.time) ??
       hourly.find((h) => h.date === curDate && h.hour === curHour) ??
       null;
+    const rawPrecip = toNullableNumber(raw.current.precipitation);
+    const rain = toNullableNumber(raw.current.rain);
+    const cloudCover = toNullableNumber(raw.current.cloud_cover);
+    const precipProb = matchingHourly?.precipitationProbability ?? null;
+    const code = sanitizeGhostDrizzleCode(rawCode, {
+      precipitation: rawPrecip,
+      rain,
+      precipitationProbability: precipProb,
+      cloudCover,
+    });
+    const precipitation =
+      rawCode !== code && rawPrecip !== null && rawPrecip < 0.15 ? 0 : rawPrecip;
     current = {
       time: raw.current.time,
-      isDay: normalizeIsDay(raw.current.is_day),
+      isDay,
       temperature: toNullableNumber(raw.current.temperature_2m),
       apparentTemperature: toNullableNumber(raw.current.apparent_temperature),
       weatherCode: code,
-      description: describeWmoCode(code),
-      precipitationProbability: matchingHourly?.precipitationProbability ?? null,
-      precipitation: toNullableNumber(raw.current.precipitation),
+      description: describeWmoCode(code, isDay),
+      precipitationProbability: precipProb,
+      precipitation,
       windSpeed: toNullableNumber(raw.current.wind_speed_10m),
       windGusts: toNullableNumber(raw.current.wind_gusts_10m),
       humidity: toNullableNumber(raw.current.relative_humidity_2m),
@@ -657,6 +732,7 @@ export async function getWeatherForecast(
     fetcher?: WeatherFetcher;
     now?: Date;
     enableFallback?: boolean;
+    enableMetarObservation?: boolean;
   } = {}
 ): Promise<NormalizedWeatherResponse> {
   const now = options.now ?? new Date();
@@ -664,6 +740,7 @@ export async function getWeatherForecast(
   const isCustomFetcher = Boolean(options.fetcher);
   const fetcher: WeatherFetcher = options.fetcher ?? ((url, init) => fetch(url, init));
   const enableFallback = options.enableFallback ?? true;
+  const enableMetarObservation = options.enableMetarObservation ?? !isCustomFetcher;
 
   let days = query.days ?? DEFAULT_FORECAST_DAYS;
   const requestedDate: string | null = query.date ?? null;
@@ -691,7 +768,7 @@ export async function getWeatherForecast(
   // Luôn lấy tối thiểu 7 ngày vào cache để request 3 ngày / 5 ngày / 7 ngày dùng chung 1 lần gọi
   const fetchDays = Math.min(MAX_FORECAST_DAYS, Math.max(days, DEFAULT_FORECAST_DAYS));
   const fetchEndDate = addDaysVN(todayVN, fetchDays - 1);
-  const cacheKey = `${quantizeCoord(location.latitude)},${quantizeCoord(location.longitude)},${fetchDays}`;
+  const cacheKey = `v2:${quantizeCoord(location.latitude)},${quantizeCoord(location.longitude)},${fetchDays}`;
   const nowMs = now.getTime();
 
   // 1. Kiểm tra L1 RAM cache
@@ -751,15 +828,29 @@ export async function getWeatherForecast(
     }
   }
 
-  const fetchPromise = fetchLiveWeatherWithFallback(location, {
-    fetcher,
-    requestedDate: null,
-    startDate,
-    endDate: fetchEndDate,
-    days: fetchDays,
-    now,
-    enableFallback,
-  });
+  const fetchPromise = (async () => {
+    const metarPromise =
+      enableMetarObservation && isWithinVvdnRadius(location.latitude, location.longitude)
+        ? fetchVvdnMetarObservation({ fetcher, now, forceRefresh })
+        : Promise.resolve(null);
+
+    const [forecast, metarObs] = await Promise.all([
+      fetchLiveWeatherWithFallback(location, {
+        fetcher,
+        requestedDate: null,
+        startDate,
+        endDate: fetchEndDate,
+        days: fetchDays,
+        now,
+        enableFallback,
+      }),
+      metarPromise,
+    ]);
+
+    return metarObs
+      ? applyMetarObservation(forecast, metarObs, describeWmoCode, now)
+      : forecast;
+  })();
 
   inFlightRequests.set(cacheKey, fetchPromise);
 

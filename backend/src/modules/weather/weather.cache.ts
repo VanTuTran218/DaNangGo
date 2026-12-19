@@ -71,7 +71,7 @@ export async function writeDbWeatherCache(
       await ensureWeatherCacheSchema();
     }
     const payloadJson = JSON.stringify(data);
-    const providerName = data.source?.name || 'Unknown';
+    const providerName = (data.source?.name || 'Unknown').slice(0, 80);
     await pool
       .request()
       .input('cacheKey', sql.NVarChar(120), cacheKey)

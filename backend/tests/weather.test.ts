@@ -509,6 +509,136 @@ test('weather service matches 15-min current time to hourly slot, supports force
   assert.equal(staleMorning.current?.uvIndex, 4.2);
 });
 
+test('weather service sanitizes phantom Open-Meteo drizzle and fuses real VVDN METAR observation for central Da Nang', async () => {
+  clearWeatherCache();
+  const morningUtc = new Date('2026-12-19T01:45:00.000Z'); // 08:45 19/12 VN
+  const todayVN = getVietnamToday(morningUtc);
+
+  // 1) Ghost-drizzle sanitization when METAR is disabled (e.g. Bà Nà Hills or METAR unavailable)
+  const ghostFetcher = makeMockFetcher(() => {
+    const payload = buildOpenMeteoPayload(todayVN);
+    return {
+      body: {
+        ...payload,
+        current: {
+          ...payload.current,
+          time: `${todayVN}T08:45`,
+          temperature_2m: 26,
+          precipitation: 0.03,
+          rain: 0,
+          cloud_cover: 68,
+          is_day: 1,
+          weather_code: 51,
+        },
+        hourly: {
+          ...payload.hourly,
+          is_day: payload.hourly.time.map((t) => {
+            const h = Number(t.slice(11, 13));
+            return h >= 6 && h < 18 ? 1 : 0;
+          }),
+          precipitation_probability: payload.hourly.time.map((t) => {
+            const h = Number(t.slice(11, 13));
+            return h === 8 ? 20 : h === 12 ? 84 : 15;
+          }),
+          precipitation: payload.hourly.time.map((t) => {
+            const h = Number(t.slice(11, 13));
+            return h === 8 ? 0.03 : h === 12 ? 0.3 : 0;
+          }),
+          rain: payload.hourly.time.map((t) => (Number(t.slice(11, 13)) === 12 ? 0.2 : 0)),
+          cloud_cover: payload.hourly.time.map(() => 65),
+          weather_code: payload.hourly.time.map((t) => {
+            const h = Number(t.slice(11, 13));
+            return h === 8 || h === 12 ? 51 : 1;
+          }),
+        },
+      },
+    };
+  });
+
+  const sanitized = await getWeatherForecast(
+    { lat: 15.9977, lon: 107.9881, place: 'Bà Nà Hills', days: 3 },
+    { now: morningUtc, fetcher: ghostFetcher, enableMetarObservation: true }
+  );
+  // 08:45 phantom drizzle (0.03mm, rain 0, prob 20%, cloud 68%) -> sanitized to code 2 ("Nắng nhẹ") & 0 mm
+  assert.equal(sanitized.current?.weatherCode, 2);
+  assert.equal(sanitized.current?.description, 'Nắng nhẹ');
+  assert.equal(sanitized.current?.precipitation, 0);
+  // 12:00 legitimate drizzle (0.3mm, rain 0.2, prob 84%) -> preserved as code 51
+  const noonSlot = sanitized.hourly.find((h) => h.date === todayVN && h.hour === 12);
+  assert.equal(noonSlot?.weatherCode, 51);
+  // Bà Nà Hills (>15km from VVDN) did NOT use VVDN METAR
+  assert.equal(sanitized.source.name, 'Open-Meteo');
+
+  // 2) Live VVDN METAR fusion for central Da Nang (Cầu Rồng ~3.5km from VVDN)
+  clearWeatherCache();
+  let metarCalls = 0;
+  const fusedFetcher: WeatherFetcher = async (url) => {
+    if (url.includes('aviationweather.gov')) {
+      metarCalls += 1;
+      return new Response(
+        JSON.stringify([
+          {
+            icaoId: 'VVDN',
+            reportTime: '2026-12-19T01:30:00.000Z',
+            temp: 27,
+            dewp: 22,
+            wdir: 0,
+            wspd: 0,
+            visib: '6+',
+            rawOb: 'METAR VVDN 190130Z 00000KT 9999 FEW015 27/22 Q1017 NOSIG',
+            cover: 'FEW',
+            clouds: [{ cover: 'FEW', base: 1500 }],
+          },
+        ]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    const payload = buildOpenMeteoPayload(todayVN);
+    return new Response(
+      JSON.stringify({
+        ...payload,
+        current: {
+          ...payload.current,
+          time: `${todayVN}T08:45`,
+          temperature_2m: 26,
+          precipitation: 0.03,
+          rain: 0,
+          cloud_cover: 68,
+          is_day: 1,
+          weather_code: 51,
+        },
+        hourly: {
+          ...payload.hourly,
+          is_day: payload.hourly.time.map((t) => (Number(t.slice(11, 13)) >= 6 && Number(t.slice(11, 13)) < 18 ? 1 : 0)),
+          precipitation_probability: payload.hourly.time.map(() => 60),
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  };
+
+  const dragonBridge = await getWeatherForecast(
+    { lat: 16.0611, lon: 108.2272, place: 'Cầu Rồng', days: 3 },
+    { now: morningUtc, fetcher: fusedFetcher, enableMetarObservation: true }
+  );
+  assert.equal(metarCalls, 1);
+  assert.equal(dragonBridge.current?.temperature, 27);
+  assert.equal(dragonBridge.current?.humidity, 74);
+  assert.equal(dragonBridge.current?.windSpeed, 0);
+  assert.equal(dragonBridge.current?.weatherCode, 1);
+  assert.equal(dragonBridge.current?.description, 'Nắng ít mây');
+  assert.equal(dragonBridge.current?.precipitation, 0);
+  assert.ok((dragonBridge.current?.precipitationProbability ?? 100) <= 25);
+  assert.match(dragonBridge.source.name, /VVDN/);
+  assert.match(dragonBridge.source.name, /Open-Meteo/);
+
+  // Current hour ("Bây giờ" = 08:00) is synced with live METAR observation
+  const nowHour = dragonBridge.hourly.find((h) => h.date === todayVN && h.hour === 8);
+  assert.equal(nowHour?.weatherCode, 1);
+  assert.equal(nowHour?.temperature, 27);
+  assert.equal(nowHour?.precipitation, 0);
+});
+
 test.after(async () => {
   await closeDB();
 });

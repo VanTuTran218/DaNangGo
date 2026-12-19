@@ -217,7 +217,7 @@ function toFinite(val: unknown): number | null {
 export function normalizeMetNorwayPayload(
   raw: MetNoPayload,
   location: WeatherLocationInfo,
-  describeWmoCode: (code: number | null) => string,
+  describeWmoCode: (code: number | null, isDay?: boolean | null) => string,
   options: {
     requestedDate: string | null;
     startDate: string;
@@ -292,7 +292,7 @@ export function normalizeMetNorwayPayload(
       isDay,
       temperature: temp !== null ? round1(temp) : null,
       weatherCode,
-      description: describeWmoCode(weatherCode),
+      description: describeWmoCode(weatherCode, isDay),
       precipitationProbability: precipProb,
       precipitation: precip,
       windSpeed: windKmh,
@@ -309,7 +309,7 @@ export function normalizeMetNorwayPayload(
         temperature: temp !== null ? round1(temp) : null,
         apparentTemperature: computeApparentTemp(temp, humidity, windMs),
         weatherCode,
-        description: describeWmoCode(weatherCode),
+        description: describeWmoCode(weatherCode, isDay),
         precipitationProbability: precipProb,
         precipitation: precip,
         windSpeed: windKmh,

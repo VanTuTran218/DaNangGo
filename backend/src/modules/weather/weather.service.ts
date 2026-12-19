@@ -44,11 +44,12 @@ const OPEN_METEO_SOURCE = {
   attribution: 'Weather data by Open-Meteo.com (CC BY 4.0)',
 } as const;
 
-const CACHE_TTL_MS = Number(process.env.WEATHER_CACHE_TTL_MS || 12 * 60 * 1000); // 12 phút
+const CACHE_TTL_MS = Number(process.env.WEATHER_CACHE_TTL_MS || 5 * 60 * 1000); // 5 phút
+const FORCE_REFRESH_MIN_INTERVAL_MS = Number(process.env.WEATHER_FORCE_REFRESH_MIN_MS || 15 * 1000); // Chống spam 15 giây
 const STALE_MAX_MS = Number(process.env.WEATHER_STALE_MAX_MS || 24 * 60 * 60 * 1000); // 24 giờ
 const REQUEST_TIMEOUT_MS = Number(process.env.WEATHER_TIMEOUT_MS || 6000); // 6 giây
-const RATE_LIMIT_COOLDOWN_MS = Number(process.env.WEATHER_RATE_LIMIT_COOLDOWN_MS || 10 * 60 * 1000); // 10 phút
-const MAX_RATE_LIMIT_COOLDOWN_MS = 30 * 60 * 1000; // Tối đa 30 phút
+const RATE_LIMIT_COOLDOWN_MS = Number(process.env.WEATHER_RATE_LIMIT_COOLDOWN_MS || 3 * 60 * 1000); // 3 phút
+const MAX_RATE_LIMIT_COOLDOWN_MS = 15 * 60 * 1000; // Tối đa 15 phút
 
 const weatherCache = new Map<string, WeatherCacheRecord>();
 const inFlightRequests = new Map<string, Promise<NormalizedWeatherResponse>>();
@@ -87,6 +88,51 @@ function parseRetryAfterMs(response: Response): number {
   return RATE_LIMIT_COOLDOWN_MS;
 }
 
+function getVietnamHourFromDate(now: Date): number {
+  const vnDate = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  return vnDate.getUTCHours();
+}
+
+function syncCurrentToNowIfStale(
+  base: NormalizedWeatherResponse,
+  now: Date,
+  isStale: boolean,
+): WeatherCurrent | null {
+  if (!base.current) return null;
+  if (!isStale) return base.current;
+
+  const todayVN = getVietnamToday(now);
+  const currentHourVN = getVietnamHourFromDate(now);
+  const curDate = base.current.time.slice(0, 10);
+  const curHour = Number(base.current.time.slice(11, 13));
+
+  // Nếu dữ liệu current trong cache cũ thuộc ngày khác hoặc lệch >= 1 giờ so với giờ hiện tại ở VN -> đồng bộ từ dự báo theo giờ
+  if (curDate === todayVN && Number.isFinite(curHour) && Math.abs(curHour - currentHourVN) < 1) {
+    return base.current;
+  }
+
+  const matchedHour = base.hourly.find((h) => h.date === todayVN && h.hour === currentHourVN);
+  if (!matchedHour) {
+    return base.current;
+  }
+
+  return {
+    ...base.current,
+    time: matchedHour.time,
+    isDay: matchedHour.isDay ?? (matchedHour.hour >= 6 && matchedHour.hour < 18),
+    temperature: matchedHour.temperature ?? base.current.temperature,
+    apparentTemperature:
+      matchedHour.temperature !== null ? matchedHour.temperature : base.current.apparentTemperature,
+    weatherCode: matchedHour.weatherCode ?? base.current.weatherCode,
+    description: matchedHour.description || base.current.description,
+    precipitationProbability:
+      matchedHour.precipitationProbability ?? base.current.precipitationProbability,
+    precipitation: matchedHour.precipitation ?? base.current.precipitation,
+    windSpeed: matchedHour.windSpeed ?? base.current.windSpeed,
+    uvIndex: matchedHour.uvIndex ?? base.current.uvIndex ?? null,
+  };
+}
+
 function projectWeatherForRequest(
   base: NormalizedWeatherResponse,
   location: WeatherLocationInfo,
@@ -95,16 +141,25 @@ function projectWeatherForRequest(
     startDate: string;
     endDate: string;
     days: number;
+    now: Date;
     stale?: boolean;
     staleReason?: string | null;
   }
 ): NormalizedWeatherResponse {
-  const daily = base.daily.filter(
+  const effectiveStale = options.stale ?? base.stale;
+  const dailyFiltered = base.daily.filter(
     (d) => d.date >= options.startDate && d.date <= options.endDate
   );
+  const dailySource =
+    dailyFiltered.length > 0 ? dailyFiltered.slice(0, options.days) : base.daily.slice(0, options.days);
+  const daily = dailySource.map((d) => ({
+    ...d,
+    dayLabel: formatDayLabelVN(d.date, options.now),
+  }));
   const hourly = base.hourly.filter(
     (h) => h.date >= options.startDate && h.date <= options.endDate
   );
+  const current = syncCurrentToNowIfStale(base, options.now, effectiveStale);
   return {
     ...base,
     location,
@@ -114,9 +169,10 @@ function projectWeatherForRequest(
       endDate: options.endDate,
       days: options.days,
     },
-    daily: daily.length > 0 ? daily.slice(0, options.days) : base.daily.slice(0, options.days),
+    current,
+    daily,
     hourly: hourly.length > 0 ? hourly : base.hourly,
-    stale: options.stale ?? base.stale,
+    stale: effectiveStale,
     staleReason: options.staleReason !== undefined ? options.staleReason : base.staleReason,
   };
 }
@@ -311,6 +367,7 @@ interface OpenMeteoPayload {
     is_day?: Array<0 | 1 | null>;
     weather_code?: Array<number | null>;
     wind_speed_10m?: Array<number | null>;
+    uv_index?: Array<number | null>;
   };
   daily?: {
     time?: string[];
@@ -320,6 +377,9 @@ interface OpenMeteoPayload {
     precipitation_sum?: Array<number | null>;
     precipitation_probability_max?: Array<number | null>;
     wind_speed_10m_max?: Array<number | null>;
+    uv_index_max?: Array<number | null>;
+    sunrise?: Array<string | null>;
+    sunset?: Array<string | null>;
   };
   updated_at?: string;
 }
@@ -337,11 +397,11 @@ function buildOpenMeteoUrl(lat: number, lon: number, days: number): string {
   );
   url.searchParams.set(
     'hourly',
-    'temperature_2m,precipitation_probability,precipitation,is_day,weather_code,wind_speed_10m'
+    'temperature_2m,precipitation_probability,precipitation,is_day,weather_code,wind_speed_10m,uv_index'
   );
   url.searchParams.set(
     'daily',
-    'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max'
+    'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,uv_index_max,sunrise,sunset'
   );
   if (process.env.WEATHER_API_KEY) {
     url.searchParams.set('apikey', process.env.WEATHER_API_KEY);
@@ -385,6 +445,7 @@ function normalizeOpenMeteoPayload(
       precipitationProbability: toNullableNumber(raw.hourly?.precipitation_probability?.[idx]),
       precipitation: toNullableNumber(raw.hourly?.precipitation?.[idx]),
       windSpeed: toNullableNumber(raw.hourly?.wind_speed_10m?.[idx]),
+      uvIndex: toNullableNumber(raw.hourly?.uv_index?.[idx]),
     };
   });
 
@@ -401,13 +462,22 @@ function normalizeOpenMeteoPayload(
       precipitationProbabilityMax: toNullableNumber(raw.daily?.precipitation_probability_max?.[idx]),
       precipitationSum: toNullableNumber(raw.daily?.precipitation_sum?.[idx]),
       windSpeedMax: toNullableNumber(raw.daily?.wind_speed_10m_max?.[idx]),
+      uvIndexMax: toNullableNumber(raw.daily?.uv_index_max?.[idx]),
+      sunrise: typeof raw.daily?.sunrise?.[idx] === 'string' ? raw.daily.sunrise[idx] : null,
+      sunset: typeof raw.daily?.sunset?.[idx] === 'string' ? raw.daily.sunset[idx] : null,
     };
   });
 
   let current: WeatherCurrent | null = null;
   if (raw.current && typeof raw.current.time === 'string') {
     const code = toNullableNumber(raw.current.weather_code);
-    const matchingHourly = hourly.find((h) => h.time === raw.current?.time) ?? null;
+    const [curDate = '', curTimePart = '00:00'] = raw.current.time.split('T');
+    const curHour = Number(curTimePart.slice(0, 2));
+    // Khớp theo ngày + giờ vì Open-Meteo trả current theo mốc 15 phút (VD 08:30) còn hourly theo mốc giờ tròn (08:00)
+    const matchingHourly =
+      hourly.find((h) => h.time === raw.current?.time) ??
+      hourly.find((h) => h.date === curDate && h.hour === curHour) ??
+      null;
     current = {
       time: raw.current.time,
       isDay: normalizeIsDay(raw.current.is_day),
@@ -420,6 +490,7 @@ function normalizeOpenMeteoPayload(
       windSpeed: toNullableNumber(raw.current.wind_speed_10m),
       windGusts: toNullableNumber(raw.current.wind_gusts_10m),
       humidity: toNullableNumber(raw.current.relative_humidity_2m),
+      uvIndex: matchingHourly?.uvIndex ?? null,
     };
   }
 
@@ -635,12 +706,16 @@ export async function getWeatherForecast(
     }
   }
 
-  if (cached && nowMs - cached.storedAtMs <= CACHE_TTL_MS) {
+  const forceRefresh = Boolean(query.refresh);
+  const effectiveTtlMs = forceRefresh ? FORCE_REFRESH_MIN_INTERVAL_MS : CACHE_TTL_MS;
+
+  if (cached && nowMs - cached.storedAtMs <= effectiveTtlMs) {
     return projectWeatherForRequest(cached.data, location, {
       requestedDate,
       startDate,
       endDate,
       days,
+      now,
       stale: false,
       staleReason: null,
     });
@@ -656,6 +731,7 @@ export async function getWeatherForecast(
         startDate,
         endDate,
         days,
+        now,
         stale: false,
         staleReason: null,
       });
@@ -666,6 +742,7 @@ export async function getWeatherForecast(
           startDate,
           endDate,
           days,
+          now,
           stale: true,
           staleReason: 'Nguồn thời tiết tạm thời gián đoạn; đang hiển thị dữ liệu đã lưu tạm.',
         });
@@ -697,6 +774,7 @@ export async function getWeatherForecast(
       startDate,
       endDate,
       days,
+      now,
       stale: false,
       staleReason: null,
     });
@@ -708,6 +786,7 @@ export async function getWeatherForecast(
         startDate,
         endDate,
         days,
+        now,
         stale: true,
         staleReason:
           err instanceof Error && err.name === 'TimeoutError'

@@ -24,6 +24,8 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  Sunrise,
+  Sunset,
   Thermometer,
   Umbrella,
   Wind,
@@ -67,6 +69,21 @@ function formatShortDate(dateStr: string): string {
   const parts = dateStr.split("-");
   if (parts.length !== 3) return dateStr;
   return `${parts[2]}/${parts[1]}`;
+}
+
+function formatShortTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const timePart = iso.includes("T") ? iso.split("T")[1] : iso;
+  return timePart ? timePart.slice(0, 5) : "—";
+}
+
+function describeUvIndex(uv: number | null | undefined): string {
+  if (uv === null || uv === undefined || Number.isNaN(uv)) return "Chưa có";
+  if (uv >= 11) return "Cực cao";
+  if (uv >= 8) return "Rất cao";
+  if (uv >= 6) return "Cao";
+  if (uv >= 3) return "Trung bình";
+  return "Thấp";
 }
 
 function getVietnamHour(): number {
@@ -124,6 +141,7 @@ function getTravelReadiness(
   const code = weather.current?.weatherCode ?? weather.daily[0]?.weatherCode ?? null;
   const temp = weather.current?.temperature ?? weather.daily[0]?.tempMax ?? null;
   const wind = weather.current?.windSpeed ?? null;
+  const uv = weather.current?.uvIndex ?? null;
 
   const isStorm = code !== null && code >= 95;
   const isRainy =
@@ -144,16 +162,16 @@ function getTravelReadiness(
       badge: "Chuẩn bị che mưa",
       title: "Mang theo ô gọn hoặc áo mưa nhẹ",
       advice:
-        "Khả năng mưa cao trong khung giờ tới. Phù hợp kết hợp ẩm thực đặc sản, Bảo tàng Chăm hoặc dạo phố ngắn giữa các đợt tạnh.",
+        "Đang có mưa hoặc khả năng mưa cao. Phù hợp kết hợp ẩm thực đặc sản, Bảo tàng Chăm hoặc dạo phố ngắn giữa các đợt tạnh.",
       tone: "rain",
     };
   }
-  if (temp !== null && temp >= 33) {
+  if ((temp !== null && temp >= 33) || (uv !== null && uv >= 8)) {
     return {
-      badge: "Nắng ấm cao",
+      badge: uv !== null && uv >= 8 ? `UV cao (${Math.round(uv)})` : "Nắng ấm cao",
       title: "Bổ sung nước & chống nắng khi ra ngoài",
       advice:
-        "Nhiệt độ ngoài trời cao. Nên tham quan Bà Nà Hills, biển Mỹ Khê vào sáng sớm hoặc chiều muộn sau 16:00.",
+        "Nắng hoặc chỉ số UV ngoài trời đang cao. Nên đội nón, dùng kem chống nắng và ưu tiên biển Mỹ Khê vào sáng sớm hoặc sau 16:00.",
       tone: "hot",
     };
   }
@@ -183,20 +201,13 @@ const PERIOD_LABEL: Record<WeatherHourlyItem["period"], string> = {
   NIGHT: "Đêm",
 };
 
-const ATMOSPHERE_OPTIONS: { key: "auto" | WeatherAtmosphere; label: string }[] = [
-  { key: "auto", label: "Tự động" },
-  { key: "sunny", label: "Nắng" },
-  { key: "cloudy", label: "Nhiều mây" },
-  { key: "rain", label: "Mưa" },
-  { key: "thunder", label: "Giông" },
-];
-
 export default function WeatherPage() {
   useNavbarHero();
 
   const hourlyScrollRef = useRef<HTMLDivElement | null>(null);
   const currentHourCardRef = useRef<HTMLDivElement | null>(null);
   const stationScrollRef = useRef<HTMLDivElement | null>(null);
+  const lastFetchedMsRef = useRef<number>(0);
 
   const [places, setPlaces] = useState<WeatherPlacePreset[]>([]);
   const [selectedPlace, setSelectedPlace] = useState<string>("Đà Nẵng");
@@ -205,7 +216,7 @@ export default function WeatherPage() {
   const [weather, setWeather] = useState<NormalizedWeatherResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [previewMode, setPreviewMode] = useState<"auto" | WeatherAtmosphere>("auto");
+  const [vnHour, setVnHour] = useState<number>(() => getVietnamHour());
 
   useEffect(() => {
     let active = true;
@@ -220,7 +231,7 @@ export default function WeatherPage() {
   }, []);
 
   const loadWeather = useCallback(
-    async (placeName: string, placeId: number | null) => {
+    async (placeName: string, placeId: number | null, forceRefresh = false) => {
       setLoading(true);
       setError(null);
       try {
@@ -228,8 +239,11 @@ export default function WeatherPage() {
           placeId: placeId ?? undefined,
           place: placeId ? undefined : placeName,
           days: 7,
+          refresh: forceRefresh,
         });
         setWeather(data);
+        setVnHour(getVietnamHour());
+        lastFetchedMsRef.current = Date.now();
         setSelectedDate((prev) => {
           if (prev && data.daily.some((d) => d.date === prev)) return prev;
           return data.daily[0]?.date ?? "";
@@ -248,7 +262,34 @@ export default function WeatherPage() {
   );
 
   useEffect(() => {
-    void loadWeather(selectedPlace, selectedPlaceId);
+    void loadWeather(selectedPlace, selectedPlaceId, false);
+  }, [loadWeather, selectedPlace, selectedPlaceId]);
+
+  // Tự động cập nhật thời tiết thực tế mỗi 5 phút & khi quay lại tab sau hơn 3 phút (tránh bị kẹt dữ liệu từ đêm hôm trước)
+  useEffect(() => {
+    const clockTimer = window.setInterval(() => {
+      setVnHour(getVietnamHour());
+    }, 60 * 1000);
+
+    const refreshTimer = window.setInterval(() => {
+      void loadWeather(selectedPlace, selectedPlaceId, false);
+    }, 5 * 60 * 1000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        setVnHour(getVietnamHour());
+        if (Date.now() - lastFetchedMsRef.current > 3 * 60 * 1000) {
+          void loadWeather(selectedPlace, selectedPlaceId, true);
+        }
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.clearInterval(clockTimer);
+      window.clearInterval(refreshTimer);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   }, [loadWeather, selectedPlace, selectedPlaceId]);
 
   const hourlyForSelectedDate = useMemo(() => {
@@ -269,7 +310,7 @@ export default function WeatherPage() {
     } else {
       container.scrollTo({ left: 0, behavior: "smooth" });
     }
-  }, [selectedDate, weather?.location.name]);
+  }, [selectedDate, weather?.location.name, weather?.fetchedAt, vnHour]);
 
   const selectedDaily: WeatherDailyItem | undefined = useMemo(() => {
     if (!weather) return undefined;
@@ -312,19 +353,15 @@ export default function WeatherPage() {
     return weather?.daily[0]?.precipitationProbabilityMax ?? null;
   }, [weather]);
 
-  const vnHour = getVietnamHour();
   const current = weather?.current;
   const isNight =
     current?.isDay == null
       ? isNightHour(current ? Number(current.time.slice(11, 13)) : vnHour)
       : !current.isDay;
-  const activeAtmosphere: WeatherAtmosphere =
-    previewMode !== "auto"
-      ? previewMode
-      : resolveAtmosphere(
-          weather?.current?.weatherCode ?? todayDaily?.weatherCode,
-          isNight,
-        );
+  const activeAtmosphere: WeatherAtmosphere = resolveAtmosphere(
+    weather?.current?.weatherCode ?? todayDaily?.weatherCode,
+    isNight,
+  );
 
   const readiness = weather
     ? getTravelReadiness(weather, effectiveRainProb)
@@ -360,30 +397,15 @@ export default function WeatherPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Atmosphere Preview Switcher */}
-            <div className="inline-flex items-center gap-0.5 rounded-full border border-[#E6D9B7]/22 bg-[#061822]/75 p-1 backdrop-blur-xl">
-              {ATMOSPHERE_OPTIONS.map((opt) => {
-                const isSelected = previewMode === opt.key;
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    onClick={() => setPreviewMode(opt.key)}
-                    className={`rounded-full px-3 py-1 text-xs font-semibold transition-all cursor-pointer ${
-                      isSelected
-                        ? "bg-[#E6D9B7] text-[#05141C] shadow-sm"
-                        : "text-[#B4CED4] hover:text-[#FFFDF5]"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-
+            {weather && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2DD4BF]/28 bg-[#061822]/75 px-3 py-1.5 text-[11px] font-semibold text-[#5EEAD4] backdrop-blur-xl">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#2DD4BF] animate-pulse" />
+                {weather.stale ? "Dữ liệu lưu tạm" : `Trực tiếp · ${weather.source.name}`}
+              </span>
+            )}
             <button
               type="button"
-              onClick={() => void loadWeather(selectedPlace, selectedPlaceId)}
+              onClick={() => void loadWeather(selectedPlace, selectedPlaceId, true)}
               disabled={loading}
               className="inline-flex items-center gap-1.5 rounded-full border border-[#E6D9B7]/26 bg-[#061822]/78 px-3.5 py-1.5 text-xs font-semibold text-[#FFFDF5] backdrop-blur-xl transition-colors hover:border-[#2DD4BF]/55 hover:bg-[#092331]/90 disabled:opacity-50 cursor-pointer"
             >
@@ -473,7 +495,7 @@ export default function WeatherPage() {
             </div>
             <button
               type="button"
-              onClick={() => void loadWeather(selectedPlace, selectedPlaceId)}
+              onClick={() => void loadWeather(selectedPlace, selectedPlaceId, true)}
               className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-rose-950 transition-colors hover:bg-rose-50 cursor-pointer"
             >
               <RefreshCw className="h-4 w-4" />
@@ -569,6 +591,29 @@ export default function WeatherPage() {
                       {formatViDateTime(weather.fetchedAt)}
                     </span>
                   </p>
+
+                  {(todayDaily?.sunrise || todayDaily?.sunset || current?.uvIndex !== undefined && current?.uvIndex !== null) && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2 text-[11.5px] text-[#C6DCE1]">
+                      {todayDaily?.sunrise && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E6D9B7]/18 bg-[#041118]/70 px-3 py-1">
+                          <Sunrise className="h-3.5 w-3.5 text-[#FBBF24]" />
+                          Bình minh <b className="text-[#FFFDF5]">{formatShortTime(todayDaily.sunrise)}</b>
+                        </span>
+                      )}
+                      {todayDaily?.sunset && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E6D9B7]/18 bg-[#041118]/70 px-3 py-1">
+                          <Sunset className="h-3.5 w-3.5 text-[#F0B47C]" />
+                          Hoàng hôn <b className="text-[#FFFDF5]">{formatShortTime(todayDaily.sunset)}</b>
+                        </span>
+                      )}
+                      {current?.uvIndex !== undefined && current?.uvIndex !== null && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E6D9B7]/18 bg-[#041118]/70 px-3 py-1">
+                          <Sun className="h-3.5 w-3.5 text-[#FCD34D]" />
+                          UV <b className="text-[#FFFDF5]">{Math.round(current.uvIndex * 10) / 10}</b> ({describeUvIndex(current.uvIndex)})
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Right: Travel Readiness + Quick Readout Grid */}

@@ -442,6 +442,73 @@ test('Gô handles all 10 weather acceptance prompts and edge cases via processUs
   );
 });
 
+test('weather service matches 15-min current time to hourly slot, supports force refresh, and syncs stale midnight cache to daytime hour', async () => {
+  clearWeatherCache();
+  const midnightUtc = new Date('2026-12-18T17:57:00.000Z'); // 00:57 19/12 VN
+  const todayVN = getVietnamToday(midnightUtc);
+  let calls = 0;
+  let shouldFail = false;
+
+  const fetcher = makeMockFetcher(() => {
+    calls += 1;
+    if (shouldFail) return { status: 503, body: { error: true } };
+    const payload = buildOpenMeteoPayload(todayVN);
+    return {
+      body: {
+        ...payload,
+        current: {
+          ...payload.current,
+          time: `${todayVN}T00:45`,
+          temperature_2m: 24,
+          is_day: 0,
+          weather_code: 1,
+        },
+        hourly: {
+          ...payload.hourly,
+          is_day: payload.hourly.time.map((t) => {
+            const h = Number(t.slice(11, 13));
+            return h >= 6 && h < 18 ? 1 : 0;
+          }),
+          temperature_2m: payload.hourly.time.map((t) => (Number(t.slice(11, 13)) === 8 ? 26.5 : 24)),
+          weather_code: payload.hourly.time.map((t) => (Number(t.slice(11, 13)) === 8 ? 51 : 1)),
+          precipitation_probability: payload.hourly.time.map((t) => (Number(t.slice(11, 13)) === 0 ? 5 : 65)),
+          uv_index: payload.hourly.time.map((t) => (Number(t.slice(11, 13)) === 8 ? 4.2 : 0)),
+        },
+        daily: {
+          ...payload.daily,
+          sunrise: payload.daily.time.map((d) => `${d}T06:08`),
+          sunset: payload.daily.time.map((d) => `${d}T17:19`),
+          uv_index_max: payload.daily.time.map(() => 6.5),
+        },
+      },
+    };
+  });
+
+  // 1) 15-minute current time (00:45) matches 00:00 hourly slot for precipitationProbability & uvIndex
+  const initial = await getWeatherForecast({ days: 7 }, { now: midnightUtc, fetcher });
+  assert.equal(initial.current?.precipitationProbability, 5);
+  assert.equal(initial.current?.isDay, false);
+  assert.equal(initial.daily[0]?.sunrise, `${todayVN}T06:08`);
+  assert.equal(initial.daily[0]?.sunset, `${todayVN}T17:19`);
+  assert.equal(calls, 1);
+
+  // 2) Force refresh after 30s bypasses 5-minute TTL
+  const t30s = new Date(midnightUtc.getTime() + 30_000);
+  await getWeatherForecast({ days: 7, refresh: true }, { now: t30s, fetcher });
+  assert.equal(calls, 2);
+
+  // 3) At 08:31 AM VN when upstream fails, stale midnight cache syncs `current` to 08:00 daytime slot (NOT midnight moon!)
+  shouldFail = true;
+  const morningUtc = new Date('2026-12-19T01:31:00.000Z'); // 08:31 19/12 VN
+  const staleMorning = await getWeatherForecast({ days: 7 }, { now: morningUtc, fetcher });
+  assert.equal(staleMorning.stale, true);
+  assert.equal(staleMorning.current?.isDay, true);
+  assert.equal(staleMorning.current?.temperature, 26.5);
+  assert.equal(staleMorning.current?.weatherCode, 51);
+  assert.equal(staleMorning.current?.precipitationProbability, 65);
+  assert.equal(staleMorning.current?.uvIndex, 4.2);
+});
+
 test.after(async () => {
   await closeDB();
 });

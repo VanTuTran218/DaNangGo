@@ -16,9 +16,11 @@ router.get('/', async (req, res) => {
     lon: req.query.lon,
     date: req.query.date,
     days: req.query.days,
+    refresh: req.query.refresh,
   });
 
   const data = await getWeatherForecast(parsed);
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
   res.json({
     success: true,
     data,

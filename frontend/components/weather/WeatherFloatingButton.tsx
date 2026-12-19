@@ -8,9 +8,11 @@ import {
   Cloud,
   CloudDrizzle,
   CloudLightning,
+  CloudMoon,
   CloudRain,
   CloudSun,
   Droplets,
+  Moon,
   Sun,
   Wind,
 } from "lucide-react";
@@ -19,19 +21,33 @@ import type { NormalizedWeatherResponse } from "@/types/weather";
 
 function MiniWeatherIcon({
   code,
+  isNight = false,
   className = "w-4 h-4",
 }: {
   code: number | null | undefined;
+  isNight?: boolean;
   className?: string;
 }) {
   if (code === null || code === undefined) {
-    return <CloudSun className={`${className} text-[#FBBF24]`} />;
+    return isNight ? (
+      <CloudMoon className={`${className} text-[#E6D9B7]`} />
+    ) : (
+      <CloudSun className={`${className} text-[#FBBF24]`} />
+    );
   }
   if (code === 0 || code === 1) {
-    return <Sun className={`${className} text-[#FBBF24]`} />;
+    return isNight ? (
+      <Moon className={`${className} text-[#E6D9B7]`} />
+    ) : (
+      <Sun className={`${className} text-[#FBBF24]`} />
+    );
   }
   if (code === 2) {
-    return <CloudSun className={`${className} text-[#FCD34D]`} />;
+    return isNight ? (
+      <CloudMoon className={`${className} text-[#E6D9B7]`} />
+    ) : (
+      <CloudSun className={`${className} text-[#FCD34D]`} />
+    );
   }
   if (code === 3 || code === 45 || code === 48) {
     return <Cloud className={`${className} text-[#CBD5E1]`} />;
@@ -67,13 +83,24 @@ export default function WeatherFloatingButton() {
 
   useEffect(() => {
     let active = true;
-    getWeather({ days: 1 })
-      .then((res) => {
-        if (active) setWeather(res);
-      })
-      .catch(() => {});
+    const fetchLatest = () => {
+      getWeather({ days: 1 })
+        .then((res) => {
+          if (active) setWeather(res);
+        })
+        .catch(() => {});
+    };
+
+    fetchLatest();
+    const timer = window.setInterval(fetchLatest, 5 * 60 * 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") fetchLatest();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
 
@@ -85,6 +112,7 @@ export default function WeatherFloatingButton() {
   const today = weather?.daily?.[0];
   const temp = current?.temperature;
   const desc = current?.description;
+  const isNight = current?.isDay === false;
   const isHomePage = pathname === "/";
 
   return (
@@ -110,7 +138,7 @@ export default function WeatherFloatingButton() {
             current?.weatherCode,
           )}`}
         >
-          <MiniWeatherIcon code={current?.weatherCode} className="h-4 w-4" />
+          <MiniWeatherIcon code={current?.weatherCode} isNight={isNight} className="h-4 w-4" />
           <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#2DD4BF] ring-2 ring-[#061822]" />
         </span>
 
@@ -160,7 +188,7 @@ export default function WeatherFloatingButton() {
               current?.weatherCode,
             )}`}
           >
-            <MiniWeatherIcon code={current?.weatherCode} className="h-6 w-6" />
+            <MiniWeatherIcon code={current?.weatherCode} isNight={isNight} className="h-6 w-6" />
           </div>
         </div>
 

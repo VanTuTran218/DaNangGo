@@ -35,6 +35,7 @@ export interface WeatherCurrent {
   windSpeed: number | null;
   windGusts: number | null;
   humidity: number | null;
+  uvIndex?: number | null;
 }
 
 export interface WeatherHourlyItem {
@@ -50,6 +51,7 @@ export interface WeatherHourlyItem {
   precipitationProbability: number | null;
   precipitation: number | null;
   windSpeed: number | null;
+  uvIndex?: number | null;
 }
 
 export interface WeatherDailyItem {
@@ -62,6 +64,9 @@ export interface WeatherDailyItem {
   precipitationProbabilityMax: number | null;
   precipitationSum: number | null;
   windSpeedMax: number | null;
+  uvIndexMax?: number | null;
+  sunrise?: string | null;
+  sunset?: string | null;
 }
 
 export interface WeatherLocationInfo {

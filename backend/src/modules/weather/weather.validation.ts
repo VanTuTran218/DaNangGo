@@ -34,6 +34,10 @@ export const weatherQuerySchema = z.object({
     .min(1, 'Số ngày dự báo tối thiểu là 1.')
     .max(MAX_FORECAST_DAYS, `Số ngày dự báo tối đa là ${MAX_FORECAST_DAYS}.`)
     .default(DEFAULT_FORECAST_DAYS),
+  refresh: z
+    .union([z.boolean(), z.string()])
+    .transform((v) => v === true || v === '1' || v === 'true')
+    .optional(),
 }).superRefine((value, ctx) => {
   if ((value.lat !== undefined) !== (value.lon !== undefined)) {
     ctx.addIssue({
